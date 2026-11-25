@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "lithiumoxide",
+	"version": "${version}",
+	"name": "LithiumOxide",
+	"description": "Adds a ServerLevel 1-slot lastSection direct-read cache on top of Lithium for Minecraft 26.3.",
+	"authors": [
+		"LithiumOxide"
+	],
+	"license": "CC0-1.0",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.lithiumoxide.LithiumOxideMod"
+		]
+	},
+	"mixins": [
+		"lithiumoxide.mixins.json"
+	],
+	"accessWidener": "lithiumoxide.accesswidener",
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"lithium": "*"
+	}
+}
