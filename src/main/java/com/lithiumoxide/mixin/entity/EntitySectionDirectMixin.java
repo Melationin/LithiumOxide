@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.entity;
 
-import com.lithiumoxide.config.LithiumOxideConfig;
 import com.lithiumoxide.entity.ClassInstanceMultiMapDirectAccess;
 import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.util.ClassInstanceMultiMap;
@@ -37,9 +36,6 @@ public abstract class EntitySectionDirectMixin<T extends EntityAccess> {
 			AbortableIterationConsumer<? super U> consumer,
 			CallbackInfoReturnable<Continuation> cir
 	) {
-		if (!LithiumOxideConfig.isDirectSectionIterationEnabled()) {
-			return;
-		}
 		final List<? extends T> found = ((ClassInstanceMultiMapDirectAccess<T>) this.storage)
 				.lithiumoxide$findRawList(type.getBaseClass());
 		final int size = found.size();

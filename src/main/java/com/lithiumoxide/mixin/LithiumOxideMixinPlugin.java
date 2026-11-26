@@ -14,10 +14,7 @@ import java.util.Set;
  * Mixin config plugin for LithiumOxide.
  *
  * <p>Controls Mixin bytecode injection at load time based on {@link LithiumOxideConfig} so
- * disabled optimizations are never injected into Minecraft classes. When
- * {@code -Dlithiumoxide.debug=true} is set, additionally enables the {@code /lithiumoxide}
- * command mixin and {@link MinecraftServerMixin} for live in-game toggling of Mixin-loaded
- * optimizations.
+ * disabled optimizations are never injected into Minecraft classes.
  */
 public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 	private static final String MIXIN_PACKAGE_ROOT = "com.lithiumoxide.mixin.";
@@ -27,14 +24,10 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 	public void onLoad(String mixinPackage) {
 		LithiumOxideConfig.init();
 		LOGGER.info(
-				"Loaded configuration file for LithiumOxide: {} options available, {} override(s) found (debug={})",
+				"Loaded configuration file for LithiumOxide: {} options available, {} override(s) found",
 				LithiumOxideConfig.OPTION_COUNT,
-				LithiumOxideConfig.OVERRIDE_COUNT,
-				LithiumOxideConfig.DEBUG_MODE
+				LithiumOxideConfig.OVERRIDE_COUNT
 		);
-		if (LithiumOxideConfig.DEBUG_MODE) {
-			LOGGER.info("LithiumOxide debug runtime-toggle mode enabled (-Dlithiumoxide.debug=true); /lithiumoxide command active");
-		}
 	}
 
 	@Override
@@ -50,13 +43,10 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 		}
 		final String relativeName = mixinClassName.substring(MIXIN_PACKAGE_ROOT.length());
 		final boolean enabled = switch (relativeName) {
-			case "ServerLevelMixin", "ServerChunkCacheMixin", "LevelThreadAccessor" ->
+			case "ServerLevelMixin", "ServerChunkCacheMixin" ->
 					LithiumOxideConfig.LAST_SECTION_ENABLED;
 			case "MinecraftServerMixin" ->
-					(LithiumOxideConfig.LAST_SECTION_ENABLED && LithiumOxideConfig.DEBUG_STATS_ENABLED)
-							|| LithiumOxideConfig.DEBUG_MODE;
-			case "CommandsMixin" ->
-					LithiumOxideConfig.DEBUG_MODE;
+					LithiumOxideConfig.LAST_SECTION_ENABLED && LithiumOxideConfig.DEBUG_STATS_ENABLED;
 			default -> {
 				if (relativeName.startsWith("push.")) {
 					yield LithiumOxideConfig.ENTITY_PUSH_ENABLED;
@@ -79,6 +69,9 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 								"entity.NewMinecartBehaviorPushMixin",
 								"entity.AbstractBoatPushMixin" ->
 								LithiumOxideConfig.VEHICLE_PUSH_SOA_ENABLED;
+						case "entity.EntityCollisionCacheMixin",
+								"entity.VoxelShapeBoxCacheMixin" ->
+								LithiumOxideConfig.ENTITY_COLLISION_CACHE_ENABLED;
 						default -> {
 							LOGGER.error("No config rule matched LithiumOxide entity mixin '{}', disabling!", relativeName);
 							yield false;
@@ -95,12 +88,7 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 					yield switch (relativeName) {
 						case "piston.PistonBaseBlockAllocMixin" ->
 								LithiumOxideConfig.PISTON_ALLOC_INLINE_ENABLED;
-						case "piston.PistonMovingBlockEntityAllocMixin",
-								"piston.ServerLevelPistonEntityMixin",
-								"piston.PersistentEntitySectionManagerPistonAccessor",
-								"piston.EntitySectionStoragePistonAccessor",
-								"piston.EntitySectionPistonAccessor",
-								"piston.ClassInstanceMultiMapPistonAccessor" ->
+						case "piston.PistonMovingBlockEntityAllocMixin" ->
 								LithiumOxideConfig.PISTON_ENTITY_ALLOC_ENABLED;
 						default -> {
 							LOGGER.error("No config rule matched LithiumOxide piston mixin '{}', disabling!", relativeName);
@@ -173,9 +161,7 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 			}
 		};
 
-		if (LithiumOxideConfig.DEBUG_MODE) {
-			LOGGER.info("{} mixin '{}' for target '{}'", enabled ? "Enabling" : "Disabling", relativeName, targetClassName);
-		} else if (!enabled) {
+		if (!enabled) {
 			LOGGER.info("Disabling mixin '{}' due to LithiumOxide configuration", relativeName);
 		}
 		return enabled;

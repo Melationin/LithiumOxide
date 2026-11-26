@@ -1,7 +1,7 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.PlayerSpatialGrid;
+import com.lithiumoxide.config.LithiumOxideConfig;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -45,38 +45,12 @@ public abstract class SetLookAndInteractMixin {
 			CallbackInfoReturnable<BehaviorControl<LivingEntity>> cir
 	) {
 		final int interactionRangeSqr = interactionRange * interactionRange;
-		if (type == EntityTypes.PLAYER && AiConfig.PLAYER_SPATIAL_LOOKUP_ENABLED) {
+		if (type == EntityTypes.PLAYER && LithiumOxideConfig.PLAYER_SPATIAL_LOOKUP_ENABLED) {
 			cir.setReturnValue(new OneShot<LivingEntity>() {
 				@Override
 				public boolean trigger(ServerLevel level, LivingEntity body, long timestamp) {
-					if (AiConfig.isPlayerSpatialLookupEnabled()) {
-						if (level.players().isEmpty()) {
-							return false;
-						}
-						final Brain<?> brain = body.getBrain();
-						if (!brain.checkMemory(MemoryModuleType.LOOK_TARGET, MemoryStatus.REGISTERED)
-								|| !brain.checkMemory(MemoryModuleType.INTERACTION_TARGET, MemoryStatus.VALUE_ABSENT)) {
-							return false;
-						}
-						final Optional<NearestVisibleLivingEntities> visibleOpt =
-								brain.getMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES);
-						if (visibleOpt.isEmpty()) {
-							return false;
-						}
-						final ServerPlayer closest = PlayerSpatialGrid.findClosestVisiblePlayer(
-								level,
-								body,
-								visibleOpt.get(),
-								interactionRange,
-								interactionRangeSqr,
-								false
-						);
-						if (closest == null) {
-							return false;
-						}
-						brain.setMemory(MemoryModuleType.INTERACTION_TARGET, closest);
-						brain.setMemory(MemoryModuleType.LOOK_TARGET, new EntityTracker(closest, true));
-						return true;
+					if (level.players().isEmpty()) {
+						return false;
 					}
 					final Brain<?> brain = body.getBrain();
 					if (!brain.checkMemory(MemoryModuleType.LOOK_TARGET, MemoryStatus.REGISTERED)
@@ -88,16 +62,19 @@ public abstract class SetLookAndInteractMixin {
 					if (visibleOpt.isEmpty()) {
 						return false;
 					}
-					final NearestVisibleLivingEntities visible = visibleOpt.get();
-					final Optional<LivingEntity> closest = AiConfig.isSetLookAndInteractEnabled()
-							? visible.findClosest(e -> e.is(type) && e.distanceToSqr(body) <= interactionRangeSqr)
-							: visible.findClosest(e -> e.distanceToSqr(body) <= interactionRangeSqr && e.is(type));
-					if (closest.isEmpty()) {
+					final ServerPlayer closest = PlayerSpatialGrid.findClosestVisiblePlayer(
+							level,
+							body,
+							visibleOpt.get(),
+							interactionRange,
+							interactionRangeSqr,
+							false
+					);
+					if (closest == null) {
 						return false;
 					}
-					final LivingEntity closestEntity = closest.get();
-					brain.setMemory(MemoryModuleType.INTERACTION_TARGET, closestEntity);
-					brain.setMemory(MemoryModuleType.LOOK_TARGET, new EntityTracker(closestEntity, true));
+					brain.setMemory(MemoryModuleType.INTERACTION_TARGET, closest);
+					brain.setMemory(MemoryModuleType.LOOK_TARGET, new EntityTracker(closest, true));
 					return true;
 				}
 
@@ -113,7 +90,7 @@ public abstract class SetLookAndInteractMixin {
 			});
 			return;
 		}
-		if (!AiConfig.SET_LOOK_AND_INTERACT_ENABLED) {
+		if (!LithiumOxideConfig.SET_LOOK_AND_INTERACT_ENABLED) {
 			return;
 		}
 		cir.setReturnValue(BehaviorBuilder.create(
@@ -126,9 +103,9 @@ public abstract class SetLookAndInteractMixin {
 								i,
 								(lookTarget, interactionTarget, nearestEntities) -> (level, body, timestamp) -> {
 									final NearestVisibleLivingEntities visible = i.get(nearestEntities);
-									final Optional<LivingEntity> closest = AiConfig.isSetLookAndInteractEnabled()
-											? visible.findClosest(e -> e.is(type) && e.distanceToSqr(body) <= interactionRangeSqr)
-											: visible.findClosest(e -> e.distanceToSqr(body) <= interactionRangeSqr && e.is(type));
+									final Optional<LivingEntity> closest = visible.findClosest(
+											e -> e.is(type) && e.distanceToSqr(body) <= interactionRangeSqr
+									);
 									if (closest.isEmpty()) {
 										return false;
 									}

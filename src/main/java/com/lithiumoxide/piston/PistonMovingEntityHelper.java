@@ -1,7 +1,6 @@
 package com.lithiumoxide.piston;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
-import it.unimi.dsi.fastutil.longs.LongSortedSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -42,20 +41,18 @@ public final class PistonMovingEntityHelper {
 	) {
 		if (!(level instanceof ServerLevel serverLevel)
 				|| !serverLevel.getServer().isSameThread()
-				|| !(level instanceof PistonServerLevelAccess entityAccess)
 				|| !level.dragonParts().isEmpty()) {
 			return false;
 		}
 
-		final PistonMovingEntityBridge bridge = (PistonMovingEntityBridge) self;
-		final VoxelShape shape = bridge.lithiumoxide$getCollisionRelatedBlockState().getCollisionShape(level, pos);
+		final VoxelShape shape = self.getCollisionRelatedBlockState().getCollisionShape(level, pos);
 		if (shape.isEmpty()) {
 			return true;
 		}
 
 		final Direction movementDir = self.getMovementDirection();
-		final double delta = newProgress - bridge.lithiumoxide$getProgress();
-		final double ext = bridge.lithiumoxide$getExtendedProgress(bridge.lithiumoxide$getProgress());
+		final double delta = newProgress - self.progress;
+		final double ext = self.getExtendedProgress(self.progress);
 		final Direction pDir = self.getDirection();
 		final double offX = pos.getX() + ext * pDir.getStepX();
 		final double offY = pos.getY() + ext * pDir.getStepY();
@@ -141,111 +138,30 @@ public final class PistonMovingEntityHelper {
 
 		Profiler.get().incrementCounter("getEntities");
 
-		final EntitySectionStorage<Entity> sectionStorage = entityAccess.lithiumoxide$getPistonEntitySectionStorage();
-		final PistonSectionStorageAccess storageAccess = (PistonSectionStorageAccess) sectionStorage;
-		if (storageAccess.lithiumoxide$getSectionIds().isEmpty()) {
+		final EntitySectionStorage<Entity> sectionStorage = serverLevel.entityManager.sectionStorage;
+		if (sectionStorage.sectionIds.isEmpty()) {
 			return true;
 		}
 
 		final boolean ownsMainList = !mainHitsInUse;
-		ArrayList<Entity> multiHits = null;
-		Entity singleHit = null;
 		if (ownsMainList) {
 			mainHitsInUse = true;
 		}
 		try {
-			final Long2ObjectMap<EntitySection<Entity>> sections = storageAccess.lithiumoxide$getSections();
-			final int nonNegMinSZ = Math.max(minSZ, 0);
-			final int negMaxSZ = Math.min(-1, maxSZ);
-			final int nonNegMinSY = Math.max(minSY, 0);
-			final int negMaxSY = Math.min(-1, maxSY);
-
-			for (int sx = minSX; sx <= maxSX; sx++) {
-				for (int sz = nonNegMinSZ; sz <= maxSZ; sz++) {
-					for (int sy = nonNegMinSY; sy <= maxSY; sy++) {
-						final EntitySection<Entity> section = sections.get(SectionPos.asLong(sx, sy, sz));
-						if (section != null && !section.isEmpty() && section.getStatus().isAccessible()) {
-							final Object res = collectCollisionsInSection(
-									section,
-									sweepMinX, sweepMinY, sweepMinZ, sweepMaxX, sweepMaxY, sweepMaxZ,
-									singleHit, multiHits, ownsMainList
-							);
-							if (res instanceof Entity e) {
-								singleHit = e;
-							} else if (res != null) {
-								@SuppressWarnings("unchecked")
-								final ArrayList<Entity> list = (ArrayList<Entity>) res;
-								multiHits = list;
-								singleHit = null;
-							}
-						}
-					}
-					for (int sy = minSY; sy <= negMaxSY; sy++) {
-						final EntitySection<Entity> section = sections.get(SectionPos.asLong(sx, sy, sz));
-						if (section != null && !section.isEmpty() && section.getStatus().isAccessible()) {
-							final Object res = collectCollisionsInSection(
-									section,
-									sweepMinX, sweepMinY, sweepMinZ, sweepMaxX, sweepMaxY, sweepMaxZ,
-									singleHit, multiHits, ownsMainList
-							);
-							if (res instanceof Entity e) {
-								singleHit = e;
-							} else if (res != null) {
-								@SuppressWarnings("unchecked")
-								final ArrayList<Entity> list = (ArrayList<Entity>) res;
-								multiHits = list;
-								singleHit = null;
-							}
-						}
-					}
-				}
-				for (int sz = minSZ; sz <= negMaxSZ; sz++) {
-					for (int sy = nonNegMinSY; sy <= maxSY; sy++) {
-						final EntitySection<Entity> section = sections.get(SectionPos.asLong(sx, sy, sz));
-						if (section != null && !section.isEmpty() && section.getStatus().isAccessible()) {
-							final Object res = collectCollisionsInSection(
-									section,
-									sweepMinX, sweepMinY, sweepMinZ, sweepMaxX, sweepMaxY, sweepMaxZ,
-									singleHit, multiHits, ownsMainList
-							);
-							if (res instanceof Entity e) {
-								singleHit = e;
-							} else if (res != null) {
-								@SuppressWarnings("unchecked")
-								final ArrayList<Entity> list = (ArrayList<Entity>) res;
-								multiHits = list;
-								singleHit = null;
-							}
-						}
-					}
-					for (int sy = minSY; sy <= negMaxSY; sy++) {
-						final EntitySection<Entity> section = sections.get(SectionPos.asLong(sx, sy, sz));
-						if (section != null && !section.isEmpty() && section.getStatus().isAccessible()) {
-							final Object res = collectCollisionsInSection(
-									section,
-									sweepMinX, sweepMinY, sweepMinZ, sweepMaxX, sweepMaxY, sweepMaxZ,
-									singleHit, multiHits, ownsMainList
-							);
-							if (res instanceof Entity e) {
-								singleHit = e;
-							} else if (res != null) {
-								@SuppressWarnings("unchecked")
-								final ArrayList<Entity> list = (ArrayList<Entity>) res;
-								multiHits = list;
-								singleHit = null;
-							}
-						}
-					}
-				}
-			}
-
-			if (singleHit == null && multiHits == null) {
+			final Object hits = scanSectionsForHits(
+					sectionStorage.sections,
+					minSX, minSY, minSZ, maxSX, maxSY, maxSZ,
+					null,
+					sweepMinX, sweepMinY, sweepMinZ, sweepMaxX, sweepMaxY, sweepMaxZ,
+					ownsMainList
+			);
+			if (hits == null) {
 				return true;
 			}
 
-			final boolean isSlime = bridge.lithiumoxide$getMovedState().is(Blocks.SLIME_BLOCK);
+			final boolean isSlime = self.movedState.is(Blocks.SLIME_BLOCK);
 			final List<AABB> boxes = isFullBlock ? null : shape.toAabbs();
-			if (singleHit != null) {
+			if (hits instanceof Entity singleHit) {
 				processCollidedEntity(
 						pos,
 						movementDir,
@@ -256,10 +172,12 @@ public final class PistonMovingEntityHelper {
 						boxes,
 						offX, offY, offZ,
 						negDelta, posDelta,
-						bridge,
+						self,
 						singleHit
 				);
 			} else {
+				@SuppressWarnings("unchecked")
+				final ArrayList<Entity> multiHits = (ArrayList<Entity>) hits;
 				for (int i = 0, n = multiHits.size(); i < n; i++) {
 					processCollidedEntity(
 							pos,
@@ -271,7 +189,7 @@ public final class PistonMovingEntityHelper {
 							boxes,
 							offX, offY, offZ,
 							negDelta, posDelta,
-							bridge,
+							self,
 							multiHits.get(i)
 					);
 				}
@@ -287,35 +205,190 @@ public final class PistonMovingEntityHelper {
 		}
 	}
 
+	public static boolean moveStuckEntities(
+			Level level,
+			BlockPos pos,
+			float newProgress,
+			PistonMovingBlockEntity self
+	) {
+		if (!self.isStickyForEntities()) {
+			return true;
+		}
+		final Direction movementDir = self.getMovementDirection();
+		if (!movementDir.getAxis().isHorizontal()) {
+			return true;
+		}
+		if (!(level instanceof ServerLevel serverLevel)
+				|| !serverLevel.getServer().isSameThread()
+				|| !level.dragonParts().isEmpty()) {
+			return false;
+		}
+
+		final double blockMaxY = self.movedState.getCollisionShape(level, pos).max(Direction.Axis.Y);
+		final double ext = self.getExtendedProgress(self.progress);
+		final Direction pDir = self.getDirection();
+		final double offX = pos.getX() + ext * pDir.getStepX();
+		final double offY = pos.getY() + ext * pDir.getStepY();
+		final double offZ = pos.getZ() + ext * pDir.getStepZ();
+
+		final double hMinX = offX;
+		final double hMinY = offY + blockMaxY;
+		final double hMinZ = offZ;
+		final double hMaxX = offX + 1.0D;
+		final double hMaxY = offY + 1.5000010000000001D;
+		final double hMaxZ = offZ + 1.0D;
+
+		final int minSX = SectionPos.posToSectionCoord(hMinX - 2.0D);
+		final int minSY = SectionPos.posToSectionCoord(hMinY - 4.0D);
+		final int minSZ = SectionPos.posToSectionCoord(hMinZ - 2.0D);
+		final int maxSX = SectionPos.posToSectionCoord(hMaxX + 2.0D);
+		final int maxSY = SectionPos.posToSectionCoord(hMaxY);
+		final int maxSZ = SectionPos.posToSectionCoord(hMaxZ + 2.0D);
+		if ((maxSX - minSX) >= 4 || (maxSZ - minSZ) >= 4) {
+			return false;
+		}
+
+		Profiler.get().incrementCounter("getEntities");
+
+		final EntitySectionStorage<Entity> sectionStorage = serverLevel.entityManager.sectionStorage;
+		if (sectionStorage.sectionIds.isEmpty()) {
+			return true;
+		}
+
+		final boolean ownsMainList = !mainHitsInUse;
+		if (ownsMainList) {
+			mainHitsInUse = true;
+		}
+		try {
+			final Object hits = scanSectionsForHits(
+					sectionStorage.sections,
+					minSX, minSY, minSZ, maxSX, maxSY, maxSZ,
+					pos,
+					hMinX, hMinY, hMinZ, hMaxX, hMaxY, hMaxZ,
+					ownsMainList
+			);
+			if (hits == null) {
+				return true;
+			}
+			final double delta = newProgress - self.progress;
+			if (hits instanceof Entity singleHit) {
+				PistonMovingBlockEntity.moveEntityByPiston(movementDir, singleHit, delta, movementDir);
+			} else {
+				@SuppressWarnings("unchecked")
+				final ArrayList<Entity> multiHits = (ArrayList<Entity>) hits;
+				for (int i = 0, n = multiHits.size(); i < n; i++) {
+					PistonMovingBlockEntity.moveEntityByPiston(movementDir, multiHits.get(i), delta, movementDir);
+				}
+			}
+			return true;
+		} finally {
+			if (ownsMainList) {
+				if (!MAIN_HITS.isEmpty()) {
+					MAIN_HITS.clear();
+				}
+				mainHitsInUse = false;
+			}
+		}
+	}
+
+	/**
+	 * Iterates accessible non-empty sections in exact signed {@code SectionPos.asLong} ascending order
+	 * (non-negative Z/Y quadrants before negative Z/Y quadrants) without heap allocations.
+	 */
+	private static Object scanSectionsForHits(
+			Long2ObjectMap<EntitySection<Entity>> sections,
+			int minSX, int minSY, int minSZ,
+			int maxSX, int maxSY, int maxSZ,
+			BlockPos stuckPos,
+			double minX, double minY, double minZ,
+			double maxX, double maxY, double maxZ,
+			boolean ownsMainList
+	) {
+		final int nonNegMinSZ = Math.max(minSZ, 0);
+		final int negMaxSZ = Math.min(-1, maxSZ);
+		final int nonNegMinSY = Math.max(minSY, 0);
+		final int negMaxSY = Math.min(-1, maxSY);
+
+		Object hits = null;
+		for (int sx = minSX; sx <= maxSX; sx++) {
+			for (int zPass = 0; zPass < 2; zPass++) {
+				final int zStart = zPass == 0 ? nonNegMinSZ : minSZ;
+				final int zEnd = zPass == 0 ? maxSZ : negMaxSZ;
+				for (int sz = zStart; sz <= zEnd; sz++) {
+					for (int yPass = 0; yPass < 2; yPass++) {
+						final int yStart = yPass == 0 ? nonNegMinSY : minSY;
+						final int yEnd = yPass == 0 ? maxSY : negMaxSY;
+						for (int sy = yStart; sy <= yEnd; sy++) {
+							final EntitySection<Entity> section = sections.get(SectionPos.asLong(sx, sy, sz));
+							if (section != null && !section.isEmpty() && section.getStatus().isAccessible()) {
+								hits = stuckPos == null
+										? collectCollisionsInSection(section, minX, minY, minZ, maxX, maxY, maxZ, hits, ownsMainList)
+										: collectStuckInSection(section, stuckPos, minX, minY, minZ, maxX, maxY, maxZ, hits, ownsMainList);
+							}
+						}
+					}
+				}
+			}
+		}
+		return hits;
+	}
+
 	private static Object collectCollisionsInSection(
 			EntitySection<Entity> section,
 			double minX, double minY, double minZ,
 			double maxX, double maxY, double maxZ,
-			Entity singleHit,
-			ArrayList<Entity> multiHits,
+			Object hits,
 			boolean ownsMainList
 	) {
-		final List<Entity> all = ((PistonMultiMapAccess) ((PistonEntitySectionAccess) section).lithiumoxide$getStorage())
-				.lithiumoxide$getAllInstancesRaw();
+		final List<Entity> all = section.storage.allInstances;
 		for (int i = 0, n = all.size(); i < n; i++) {
 			final Entity e = all.get(i);
 			if (!e.isSpectator() && e.getBoundingBox().intersects(minX, minY, minZ, maxX, maxY, maxZ)) {
-				if (multiHits != null) {
-					multiHits.add(e);
-				} else if (singleHit == null) {
-					singleHit = e;
-				} else {
-					multiHits = ownsMainList ? MAIN_HITS : new ArrayList<>(8);
-					if (ownsMainList) {
-						multiHits.clear();
-					}
-					multiHits.add(singleHit);
-					multiHits.add(e);
-					singleHit = null;
-				}
+				hits = addHit(hits, e, ownsMainList);
 			}
 		}
-		return multiHits != null ? multiHits : singleHit;
+		return hits;
+	}
+
+	private static Object collectStuckInSection(
+			EntitySection<Entity> section,
+			BlockPos pos,
+			double minX, double minY, double minZ,
+			double maxX, double maxY, double maxZ,
+			Object hits,
+			boolean ownsMainList
+	) {
+		final List<Entity> all = section.storage.allInstances;
+		for (int i = 0, n = all.size(); i < n; i++) {
+			final Entity e = all.get(i);
+			if (!e.isSpectator()
+					&& e.getPistonPushReaction() == PushReaction.PUSH_PULL
+					&& e.onGround()
+					&& e.getBoundingBox().intersects(minX, minY, minZ, maxX, maxY, maxZ)
+					&& (e.isSupportedBy(pos)
+					|| (e.getX() >= minX && e.getX() <= maxX && e.getZ() >= minZ && e.getZ() <= maxZ))) {
+				hits = addHit(hits, e, ownsMainList);
+			}
+		}
+		return hits;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Object addHit(Object hits, Entity e, boolean ownsMainList) {
+		if (hits == null) {
+			return e;
+		}
+		if (hits instanceof ArrayList<?> list) {
+			((ArrayList<Entity>) list).add(e);
+			return list;
+		}
+		final ArrayList<Entity> multi = ownsMainList ? MAIN_HITS : new ArrayList<>(8);
+		if (ownsMainList) {
+			multi.clear();
+		}
+		multi.add((Entity) hits);
+		multi.add(e);
+		return multi;
 	}
 
 	private static void processCollidedEntity(
@@ -329,7 +402,7 @@ public final class PistonMovingEntityHelper {
 			List<AABB> boxes,
 			double offX, double offY, double offZ,
 			double negDelta, double posDelta,
-			PistonMovingEntityBridge bridge,
+			PistonMovingBlockEntity self,
 			Entity entity
 	) {
 		if (entity.getPistonPushReaction() == PushReaction.IGNORE_ENTITY) {
@@ -421,9 +494,9 @@ public final class PistonMovingEntityHelper {
 			return;
 		}
 		moved = Math.min(moved, delta) + 0.01D;
-		bridge.lithiumoxide$moveEntityByPiston(movementDir, entity, moved, movementDir);
-		if (!bridge.lithiumoxide$isExtending() && bridge.lithiumoxide$isSourcePiston()) {
-			bridge.lithiumoxide$fixEntityWithinPistonBase(pos, entity, movementDir, delta);
+		PistonMovingBlockEntity.moveEntityByPiston(movementDir, entity, moved, movementDir);
+		if (!self.extending && self.isSourcePiston) {
+			PistonMovingBlockEntity.fixEntityWithinPistonBase(pos, entity, movementDir, delta);
 		}
 	}
 
@@ -441,209 +514,5 @@ public final class PistonMovingEntityHelper {
 			case SOUTH -> aMaxZ - entityBox.minZ;
 			case NORTH -> entityBox.maxZ - aMinZ;
 		};
-	}
-
-	public static boolean moveStuckEntities(
-			Level level,
-			BlockPos pos,
-			float newProgress,
-			PistonMovingBlockEntity self
-	) {
-		final PistonMovingEntityBridge bridge = (PistonMovingEntityBridge) self;
-		if (!bridge.lithiumoxide$isStickyForEntities()) {
-			return true;
-		}
-		final Direction movementDir = self.getMovementDirection();
-		if (!movementDir.getAxis().isHorizontal()) {
-			return true;
-		}
-		if (!(level instanceof ServerLevel serverLevel)
-				|| !serverLevel.getServer().isSameThread()
-				|| !(level instanceof PistonServerLevelAccess entityAccess)
-				|| !level.dragonParts().isEmpty()) {
-			return false;
-		}
-
-		final double blockMaxY = bridge.lithiumoxide$getMovedState().getCollisionShape(level, pos).max(Direction.Axis.Y);
-		final double ext = bridge.lithiumoxide$getExtendedProgress(bridge.lithiumoxide$getProgress());
-		final Direction pDir = self.getDirection();
-		final double offX = pos.getX() + ext * pDir.getStepX();
-		final double offY = pos.getY() + ext * pDir.getStepY();
-		final double offZ = pos.getZ() + ext * pDir.getStepZ();
-
-		final double hMinX = offX;
-		final double hMinY = offY + blockMaxY;
-		final double hMinZ = offZ;
-		final double hMaxX = offX + 1.0D;
-		final double hMaxY = offY + 1.5000010000000001D;
-		final double hMaxZ = offZ + 1.0D;
-
-		final int minSX = SectionPos.posToSectionCoord(hMinX - 2.0D);
-		final int minSY = SectionPos.posToSectionCoord(hMinY - 4.0D);
-		final int minSZ = SectionPos.posToSectionCoord(hMinZ - 2.0D);
-		final int maxSX = SectionPos.posToSectionCoord(hMaxX + 2.0D);
-		final int maxSY = SectionPos.posToSectionCoord(hMaxY);
-		final int maxSZ = SectionPos.posToSectionCoord(hMaxZ + 2.0D);
-		if ((maxSX - minSX) >= 4 || (maxSZ - minSZ) >= 4) {
-			return false;
-		}
-
-		Profiler.get().incrementCounter("getEntities");
-
-		final EntitySectionStorage<Entity> sectionStorage = entityAccess.lithiumoxide$getPistonEntitySectionStorage();
-		final PistonSectionStorageAccess storageAccess = (PistonSectionStorageAccess) sectionStorage;
-		if (storageAccess.lithiumoxide$getSectionIds().isEmpty()) {
-			return true;
-		}
-
-		final boolean ownsMainList = !mainHitsInUse;
-		ArrayList<Entity> multiHits = null;
-		Entity singleHit = null;
-		if (ownsMainList) {
-			mainHitsInUse = true;
-		}
-		try {
-			final Long2ObjectMap<EntitySection<Entity>> sections = storageAccess.lithiumoxide$getSections();
-			final int nonNegMinSZ = Math.max(minSZ, 0);
-			final int negMaxSZ = Math.min(-1, maxSZ);
-			final int nonNegMinSY = Math.max(minSY, 0);
-			final int negMaxSY = Math.min(-1, maxSY);
-
-			for (int sx = minSX; sx <= maxSX; sx++) {
-				for (int sz = nonNegMinSZ; sz <= maxSZ; sz++) {
-					for (int sy = nonNegMinSY; sy <= maxSY; sy++) {
-						final EntitySection<Entity> section = sections.get(SectionPos.asLong(sx, sy, sz));
-						if (section != null && !section.isEmpty() && section.getStatus().isAccessible()) {
-							final Object res = collectStuckInSection(
-									section, pos,
-									hMinX, hMinY, hMinZ, hMaxX, hMaxY, hMaxZ,
-									singleHit, multiHits, ownsMainList
-							);
-							if (res instanceof Entity e) {
-								singleHit = e;
-							} else if (res != null) {
-								@SuppressWarnings("unchecked")
-								final ArrayList<Entity> list = (ArrayList<Entity>) res;
-								multiHits = list;
-								singleHit = null;
-							}
-						}
-					}
-					for (int sy = minSY; sy <= negMaxSY; sy++) {
-						final EntitySection<Entity> section = sections.get(SectionPos.asLong(sx, sy, sz));
-						if (section != null && !section.isEmpty() && section.getStatus().isAccessible()) {
-							final Object res = collectStuckInSection(
-									section, pos,
-									hMinX, hMinY, hMinZ, hMaxX, hMaxY, hMaxZ,
-									singleHit, multiHits, ownsMainList
-							);
-							if (res instanceof Entity e) {
-								singleHit = e;
-							} else if (res != null) {
-								@SuppressWarnings("unchecked")
-								final ArrayList<Entity> list = (ArrayList<Entity>) res;
-								multiHits = list;
-								singleHit = null;
-							}
-						}
-					}
-				}
-				for (int sz = minSZ; sz <= negMaxSZ; sz++) {
-					for (int sy = nonNegMinSY; sy <= maxSY; sy++) {
-						final EntitySection<Entity> section = sections.get(SectionPos.asLong(sx, sy, sz));
-						if (section != null && !section.isEmpty() && section.getStatus().isAccessible()) {
-							final Object res = collectStuckInSection(
-									section, pos,
-									hMinX, hMinY, hMinZ, hMaxX, hMaxY, hMaxZ,
-									singleHit, multiHits, ownsMainList
-							);
-							if (res instanceof Entity e) {
-								singleHit = e;
-							} else if (res != null) {
-								@SuppressWarnings("unchecked")
-								final ArrayList<Entity> list = (ArrayList<Entity>) res;
-								multiHits = list;
-								singleHit = null;
-							}
-						}
-					}
-					for (int sy = minSY; sy <= negMaxSY; sy++) {
-						final EntitySection<Entity> section = sections.get(SectionPos.asLong(sx, sy, sz));
-						if (section != null && !section.isEmpty() && section.getStatus().isAccessible()) {
-							final Object res = collectStuckInSection(
-									section, pos,
-									hMinX, hMinY, hMinZ, hMaxX, hMaxY, hMaxZ,
-									singleHit, multiHits, ownsMainList
-							);
-							if (res instanceof Entity e) {
-								singleHit = e;
-							} else if (res != null) {
-								@SuppressWarnings("unchecked")
-								final ArrayList<Entity> list = (ArrayList<Entity>) res;
-								multiHits = list;
-								singleHit = null;
-							}
-						}
-					}
-				}
-			}
-
-			if (singleHit == null && multiHits == null) {
-				return true;
-			}
-			final double delta = newProgress - bridge.lithiumoxide$getProgress();
-			if (singleHit != null) {
-				bridge.lithiumoxide$moveEntityByPiston(movementDir, singleHit, delta, movementDir);
-			} else {
-				for (int i = 0, n = multiHits.size(); i < n; i++) {
-					bridge.lithiumoxide$moveEntityByPiston(movementDir, multiHits.get(i), delta, movementDir);
-				}
-			}
-			return true;
-		} finally {
-			if (ownsMainList) {
-				if (!MAIN_HITS.isEmpty()) {
-					MAIN_HITS.clear();
-				}
-				mainHitsInUse = false;
-			}
-		}
-	}
-
-	private static Object collectStuckInSection(
-			EntitySection<Entity> section,
-			BlockPos pos,
-			double minX, double minY, double minZ,
-			double maxX, double maxY, double maxZ,
-			Entity singleHit,
-			ArrayList<Entity> multiHits,
-			boolean ownsMainList
-	) {
-		final List<Entity> all = ((PistonMultiMapAccess) ((PistonEntitySectionAccess) section).lithiumoxide$getStorage())
-				.lithiumoxide$getAllInstancesRaw();
-		for (int i = 0, n = all.size(); i < n; i++) {
-			final Entity e = all.get(i);
-			if (!e.isSpectator()
-					&& e.getPistonPushReaction() == PushReaction.PUSH_PULL
-					&& e.onGround()
-					&& e.getBoundingBox().intersects(minX, minY, minZ, maxX, maxY, maxZ)
-					&& (e.isSupportedBy(pos)
-					|| (e.getX() >= minX && e.getX() <= maxX && e.getZ() >= minZ && e.getZ() <= maxZ))) {
-				if (multiHits != null) {
-					multiHits.add(e);
-				} else if (singleHit == null) {
-					singleHit = e;
-				} else {
-					multiHits = ownsMainList ? MAIN_HITS : new ArrayList<>(8);
-					if (ownsMainList) {
-						multiHits.clear();
-					}
-					multiHits.add(singleHit);
-					multiHits.add(e);
-					singleHit = null;
-				}
-			}
-		}
-		return multiHits != null ? multiHits : singleHit;
 	}
 }

@@ -1,7 +1,6 @@
 package com.lithiumoxide.mixin.shape;
 
 import com.lithiumoxide.shape.FastShapeLevelAccess;
-import com.lithiumoxide.shape.ShapeConfig;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.core.BlockPos;
@@ -24,7 +23,7 @@ public abstract class BlockStateBaseShapeMixin {
 			int updateLimit,
 			Operation<Void> original
 	) {
-		if (ShapeConfig.FAST_SHAPE_UPDATE_ENABLED && level instanceof FastShapeLevelAccess fastLevel) {
+		if (level instanceof FastShapeLevelAccess fastLevel) {
 			fastLevel.lithiumoxide$updateNeighbourShapes(this.asState(), pos, updateFlags, updateLimit);
 			return;
 		}

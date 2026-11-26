@@ -1,7 +1,5 @@
 package com.lithiumoxide.mixin.entity;
 
-import com.lithiumoxide.entity.EntityConfig;
-import com.lithiumoxide.push.PushConfig;
 import com.lithiumoxide.push.VehiclePushSoaHelper;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -19,9 +17,7 @@ public abstract class OldMinecartBehaviorPushMixin extends MinecartBehavior {
 
 	@WrapMethod(method = "pushAndPickupEntities()Z")
 	private boolean lithiumoxide$soaPushAndPickupEntities(Operation<Boolean> original) {
-		if (!EntityConfig.isVehiclePushSoaEnabled()
-				|| !PushConfig.isEntityPushEnabled()
-				|| !(this.level() instanceof ServerLevel serverLevel)
+		if (!(this.level() instanceof ServerLevel serverLevel)
 				|| !serverLevel.getServer().isSameThread()
 				|| !serverLevel.dragonParts().isEmpty()) {
 			return original.call();

@@ -1,7 +1,5 @@
 package com.lithiumoxide.mixin.entity;
 
-import com.lithiumoxide.entity.EntityConfig;
-import com.lithiumoxide.push.PushConfig;
 import com.lithiumoxide.push.VehiclePushSoaHelper;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -32,9 +30,7 @@ public abstract class AbstractBoatPushMixin {
 			Predicate<? super Entity> predicate,
 			Operation<List<Entity>> original
 	) {
-		if (!EntityConfig.isVehiclePushSoaEnabled()
-				|| !PushConfig.isEntityPushEnabled()
-				|| !(instance instanceof ServerLevel serverLevel)
+		if (!(instance instanceof ServerLevel serverLevel)
 				|| !serverLevel.getServer().isSameThread()
 				|| !serverLevel.dragonParts().isEmpty()) {
 			return original.call(instance, self, hitbox, predicate);

@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.EntityEquipmentVisibilityAccess;
 import com.lithiumoxide.ai.LivingEntityVisibilityAccess;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -29,9 +28,6 @@ public abstract class LivingEntityVisibilityMixin implements LivingEntityVisibil
 			Entity targetingEntity,
 			Operation<Double> original
 	) {
-		if (!AiConfig.isFastTargetingConditionsEnabled()) {
-			return original.call(level, targetingEntity);
-		}
 		final LivingEntity self = (LivingEntity) (Object) this;
 		if (targetingEntity == null
 				|| (!(self instanceof Player) && !((EntityEquipmentVisibilityAccess) (Object) this.equipment).lithiumoxide$hasMobVisibility())) {

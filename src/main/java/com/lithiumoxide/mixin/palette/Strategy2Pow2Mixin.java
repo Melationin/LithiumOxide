@@ -1,12 +1,12 @@
 package com.lithiumoxide.mixin.palette;
 
-import com.lithiumoxide.palette.PaletteConfig;
 import com.lithiumoxide.palette.Pow2Configuration;
 import com.lithiumoxide.palette.Pow2PaletteHelper;
 import net.minecraft.core.IdMap;
 import net.minecraft.world.level.chunk.Configuration;
 import net.minecraft.world.level.chunk.HashMapPalette;
 import net.minecraft.world.level.chunk.Palette;
+import net.minecraft.world.level.chunk.Strategy;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -41,7 +41,7 @@ public abstract class Strategy2Pow2Mixin<T> {
 
 		this.lithiumoxide$threeToFour = new Pow2Configuration(hashFactory, 4, 3, 3);
 
-		final int globalBits = ((StrategyAccess) (Object) this).lithiumoxide$getGlobalPaletteBitsInMemory();
+		final int globalBits = ((Strategy<?>) (Object) this).globalPaletteBitsInMemory;
 		final int pow2GlobalBits = Pow2PaletteHelper.roundUpPow2(globalBits);
 		this.lithiumoxide$globalPow2Bits = pow2GlobalBits;
 		this.lithiumoxide$needsGlobalRepack = pow2GlobalBits != globalBits;
@@ -60,9 +60,6 @@ public abstract class Strategy2Pow2Mixin<T> {
 			cancellable = true
 	)
 	private void lithiumoxide$mapToPow2(int bits, CallbackInfoReturnable<Configuration> cir) {
-		if (!PaletteConfig.isEnabled()) {
-			return;
-		}
 		switch (bits) {
 			case 0, 1, 2 -> {
 				// Already power of two: ZERO_BITS, ONE_BIT_LINEAR, TWO_BITS_LINEAR.

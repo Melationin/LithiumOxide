@@ -1,5 +1,6 @@
 package com.lithiumoxide.push;
 
+import com.lithiumoxide.config.LithiumOxideConfig;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -15,6 +16,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 
 public final class PushEntitiesHelper {
+	public static final double PUSH_DISTANCE_THRESHOLD = (double) 0.01F;
+	public static final double PUSH_STRENGTH = (double) 0.05F;
+
 	private PushEntitiesHelper() {
 	}
 
@@ -27,9 +31,6 @@ public final class PushEntitiesHelper {
 	 *         false if caller should fall back to vanilla/Lithium.
 	 */
 	public static boolean pushEntities(LivingEntity self, ServerLevel level) {
-		if (!PushConfig.isEntityPushEnabled()) {
-			return false;
-		}
 		if (!level.getServer().isSameThread()) {
 			return false;
 		}
@@ -75,7 +76,7 @@ public final class PushEntitiesHelper {
 		final boolean selfIsPassenger = self.isPassenger();
 		final Entity selfRootVehicle = selfIsPassenger ? self.getRootVehicle() : self;
 		final boolean selfWasPushable = !selfNoPhysics && !self.isVehicle() && self.isPushable();
-		final boolean singleDiv = PushConfig.isSingleDivEnabled();
+		final boolean singleDiv = LithiumOxideConfig.ENTITY_PUSH_SINGLE_DIV_ENABLED;
 
 		final ServerLevelPushAccess levelPush = (ServerLevelPushAccess) level;
 		final EntitySectionStorage<Entity> sectionStorage = levelPush.lithiumoxide$getEntitySectionStorage();
@@ -154,7 +155,7 @@ public final class PushEntitiesHelper {
 										double dx = selfX - posXs[j];
 										double dz = selfZ - posZs[j];
 										double f = Math.max(Math.abs(dx), Math.abs(dz));
-										if (f >= PushConfig.PUSH_DISTANCE_THRESHOLD) {
+										if (f >= PUSH_DISTANCE_THRESHOLD) {
 											f = Math.sqrt(f);
 											if (!singleDiv) {
 												dx /= f;
@@ -165,11 +166,11 @@ public final class PushEntitiesHelper {
 												}
 												dx *= g;
 												dz *= g;
-												dx *= PushConfig.PUSH_STRENGTH;
-												dz *= PushConfig.PUSH_STRENGTH;
+												dx *= PUSH_STRENGTH;
+												dz *= PUSH_STRENGTH;
 											} else {
 												final double inv = 1.0D / f;
-												final double scale = (inv > 1.0D ? inv : inv * inv) * PushConfig.PUSH_STRENGTH;
+												final double scale = (inv > 1.0D ? inv : inv * inv) * PUSH_STRENGTH;
 												dx *= scale;
 												dz *= scale;
 											}
@@ -244,7 +245,7 @@ public final class PushEntitiesHelper {
 											double dx = selfX - posXs[j];
 											double dz = selfZ - posZs[j];
 											double f = Math.max(Math.abs(dx), Math.abs(dz));
-											if (f >= PushConfig.PUSH_DISTANCE_THRESHOLD) {
+											if (f >= PUSH_DISTANCE_THRESHOLD) {
 												f = Math.sqrt(f);
 												if (!singleDiv) {
 													dx /= f;
@@ -255,11 +256,11 @@ public final class PushEntitiesHelper {
 													}
 													dx *= g;
 													dz *= g;
-													dx *= PushConfig.PUSH_STRENGTH;
-													dz *= PushConfig.PUSH_STRENGTH;
+													dx *= PUSH_STRENGTH;
+													dz *= PUSH_STRENGTH;
 												} else {
 													final double inv = 1.0D / f;
-													final double scale = (inv > 1.0D ? inv : inv * inv) * PushConfig.PUSH_STRENGTH;
+													final double scale = (inv > 1.0D ? inv : inv * inv) * PUSH_STRENGTH;
 													dx *= scale;
 													dz *= scale;
 												}
@@ -393,7 +394,7 @@ public final class PushEntitiesHelper {
 		}
 	}
 
-	private static boolean isTeamPushAllowed(PlayerTeam selfTeam, Team.CollisionRule selfRule, Entity other) {
+	static boolean isTeamPushAllowed(PlayerTeam selfTeam, Team.CollisionRule selfRule, Entity other) {
 		final Team otherTeam = other.getTeam();
 		final Team.CollisionRule otherRule = otherTeam == null ? Team.CollisionRule.ALWAYS : otherTeam.getCollisionRule();
 		if (otherRule == Team.CollisionRule.NEVER) {

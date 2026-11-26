@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.entity;
 
-import com.lithiumoxide.entity.EntityConfig;
 import com.lithiumoxide.entity.EntitySharedFlagsCacheAccess;
 import com.lithiumoxide.entity.SynchedDataCacheHooks;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -31,10 +30,7 @@ public abstract class EntitySharedFlagsCacheMixin implements EntitySharedFlagsCa
 
 	@WrapMethod(method = "getSharedFlag")
 	private boolean lithiumoxide$fastGetSharedFlag(int flag, Operation<Boolean> original) {
-		if (EntityConfig.isSynchedDataCacheEnabled()) {
-			return (this.lithiumoxide$cachedSharedFlags & (1 << flag)) != 0;
-		}
-		return original.call(flag);
+		return (this.lithiumoxide$cachedSharedFlags & (1 << flag)) != 0;
 	}
 
 	@Override

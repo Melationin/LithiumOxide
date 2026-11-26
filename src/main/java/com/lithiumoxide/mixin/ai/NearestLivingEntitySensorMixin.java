@@ -1,10 +1,9 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.LazySortedLivingEntityList;
 import com.lithiumoxide.ai.SoaLivingEntityCollector;
 import com.lithiumoxide.ai.VillagerSensorFlags;
-import com.lithiumoxide.push.PushConfig;
+import com.lithiumoxide.config.LithiumOxideConfig;
 import com.lithiumoxide.push.ServerLevelPushAccess;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -43,9 +42,8 @@ public abstract class NearestLivingEntitySensorMixin<T extends LivingEntity> {
 			cancellable = true
 	)
 	private void lithiumoxide$lazyDoTick(ServerLevel level, T body, CallbackInfo ci) {
-		final boolean useLazy = AiConfig.isLazyNearestEntitiesEnabled();
-		final boolean useSoaScan = AiConfig.isSoaNearestEntityScanEnabled()
-				&& PushConfig.isEntityPushEnabled()
+		final boolean useLazy = LithiumOxideConfig.LAZY_NEAREST_ENTITIES_ENABLED;
+		final boolean useSoaScan = LithiumOxideConfig.SOA_NEAREST_ENTITY_SCAN_ENABLED
 				&& (level instanceof ServerLevelPushAccess);
 		if (!useLazy && !useSoaScan) {
 			return;
@@ -80,7 +78,7 @@ public abstract class NearestLivingEntitySensorMixin<T extends LivingEntity> {
 			livingEntities.clear();
 		}
 
-		final boolean collectSummary = AiConfig.isFastVillagerSensorsEnabled();
+		final boolean collectSummary = LithiumOxideConfig.FAST_VILLAGER_SENSORS_ENABLED;
 		final byte summaryFlags;
 		if (useSoaScan) {
 			final SoaLivingEntityCollector collector = this.lithiumoxide$getOrCreateCollector();

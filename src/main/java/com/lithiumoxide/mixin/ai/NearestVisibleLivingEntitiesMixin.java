@@ -1,7 +1,6 @@
 package com.lithiumoxide.mixin.ai;
 
 import com.google.common.collect.Iterables;
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.LazySortedLivingEntityList;
 import com.lithiumoxide.ai.NearestVisibleLivingEntitiesAccess;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -61,10 +60,7 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 			int expected,
 			Operation<Object2BooleanOpenHashMap<LivingEntity>> original
 	) {
-		if (AiConfig.isLazyNearestEntitiesEnabled()) {
-			return null;
-		}
-		return original.call(expected);
+		return null;
 	}
 
 	@Inject(
@@ -77,7 +73,7 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 			List<LivingEntity> nearbyEntities,
 			CallbackInfo ci
 	) {
-		if (AiConfig.isLazyNearestEntitiesEnabled() && level != null && body != null) {
+		if (level != null && body != null) {
 			this.lithiumoxide$level = level;
 			this.lithiumoxide$body = body;
 			this.lineOfSightTest = this::lithiumoxide$testLineOfSight;
@@ -127,9 +123,6 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 			cancellable = true
 	)
 	private void lithiumoxide$fastContains(Predicate<LivingEntity> filter, CallbackInfoReturnable<Boolean> cir) {
-		if (!AiConfig.isLazyNearestEntitiesEnabled()) {
-			return;
-		}
 		if (this.nearbyEntities instanceof LazySortedLivingEntityList lazy) {
 			final List<LivingEntity> raw = lazy.rawBacking();
 			for (int i = 0, n = raw.size(); i < n; i++) {
@@ -152,9 +145,6 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 			Predicate<LivingEntity> filter,
 			CallbackInfoReturnable<Optional<LivingEntity>> cir
 	) {
-		if (!AiConfig.isLazyNearestEntitiesEnabled()) {
-			return;
-		}
 		if (this.nearbyEntities instanceof LazySortedLivingEntityList lazy) {
 			cir.setReturnValue(this.lithiumoxide$findClosestLazy(lazy, filter));
 		}
@@ -267,9 +257,6 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 			Predicate<LivingEntity> filter,
 			CallbackInfoReturnable<Iterable<LivingEntity>> cir
 	) {
-		if (!AiConfig.isLazyNearestEntitiesEnabled()) {
-			return;
-		}
 		if (this.nearbyEntities instanceof LazySortedLivingEntityList lazy) {
 			if (!lazy.isSorted()) {
 				cir.setReturnValue(this.lithiumoxide$findAllUnsorted(lazy, filter));
@@ -326,9 +313,6 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 			Predicate<LivingEntity> filter,
 			CallbackInfoReturnable<Stream<LivingEntity>> cir
 	) {
-		if (!AiConfig.isLazyNearestEntitiesEnabled()) {
-			return;
-		}
 		if (this.nearbyEntities instanceof LazySortedLivingEntityList lazy) {
 			if (!lazy.isSorted()) {
 				cir.setReturnValue(this.lithiumoxide$findStreamUnsorted(lazy, filter));

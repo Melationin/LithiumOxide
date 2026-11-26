@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.entity;
 
-import com.lithiumoxide.entity.EntityConfig;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.core.BlockPos;
@@ -36,9 +35,6 @@ public abstract class LivingEntityLineOfSightMixin {
 			double yTarget,
 			Operation<Boolean> original
 	) {
-		if (!EntityConfig.isFastLineOfSightEnabled()) {
-			return original.call(target, blockMode, fluidMode, yTarget);
-		}
 		final LivingEntity self = (LivingEntity) (Object) this;
 		final Level level = self.level();
 		if (target.level() != level) {

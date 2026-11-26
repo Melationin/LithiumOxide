@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.NearestVisibleLivingEntitiesAccess;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -30,7 +29,7 @@ public abstract class NearestVisibleLivingEntitySensorMixin {
 			cancellable = true
 	)
 	private void lithiumoxide$fastHostilesDoTick(ServerLevel level, LivingEntity body, CallbackInfo ci) {
-		if (!AiConfig.isFastVillagerSensorsEnabled() || !((Object) this instanceof VillagerHostilesSensor)) {
+		if (!((Object) this instanceof VillagerHostilesSensor)) {
 			return;
 		}
 		final Optional<NearestVisibleLivingEntities> opt = this.getVisibleEntities(body);

@@ -1,14 +1,10 @@
 package com.lithiumoxide.mixin.piston;
 
-import com.lithiumoxide.piston.PistonConfig;
-import com.lithiumoxide.piston.PistonMovingEntityBridge;
 import com.lithiumoxide.piston.PistonMovingEntityHelper;
 import com.lithiumoxide.piston.PistonStateCache;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
@@ -23,7 +19,7 @@ import org.spongepowered.asm.mixin.Shadow;
  * zero or full-block targets.
  */
 @Mixin(PistonMovingBlockEntity.class)
-public abstract class PistonMovingBlockEntityAllocMixin implements PistonMovingEntityBridge {
+public abstract class PistonMovingBlockEntityAllocMixin {
 	@Shadow
 	private BlockState movedState;
 
@@ -36,81 +32,8 @@ public abstract class PistonMovingBlockEntityAllocMixin implements PistonMovingE
 	@Shadow
 	private float progress;
 
-	@Shadow
-	private float getExtendedProgress(float progress) {
-		throw new AssertionError();
-	}
-
-	@Shadow
-	private BlockState getCollisionRelatedBlockState() {
-		throw new AssertionError();
-	}
-
-	@Shadow
-	private boolean isStickyForEntities() {
-		throw new AssertionError();
-	}
-
-	@Shadow
-	private static void moveEntityByPiston(Direction noclipDir, Entity entity, double dist, Direction moveDir) {
-		throw new AssertionError();
-	}
-
-	@Shadow
-	private static void fixEntityWithinPistonBase(BlockPos pistonPos, Entity entity, Direction moveDir, double delta) {
-		throw new AssertionError();
-	}
-
-	@Override
-	public BlockState lithiumoxide$getMovedState() {
-		return this.movedState;
-	}
-
-	@Override
-	public float lithiumoxide$getProgress() {
-		return this.progress;
-	}
-
-	@Override
-	public float lithiumoxide$getExtendedProgress(float p) {
-		return this.getExtendedProgress(p);
-	}
-
-	@Override
-	public BlockState lithiumoxide$getCollisionRelatedBlockState() {
-		return this.getCollisionRelatedBlockState();
-	}
-
-	@Override
-	public boolean lithiumoxide$isStickyForEntities() {
-		return this.isStickyForEntities();
-	}
-
-	@Override
-	public boolean lithiumoxide$isSourcePiston() {
-		return this.isSourcePiston;
-	}
-
-	@Override
-	public boolean lithiumoxide$isExtending() {
-		return this.extending;
-	}
-
-	@Override
-	public void lithiumoxide$moveEntityByPiston(Direction noclipDir, Entity entity, double dist, Direction moveDir) {
-		moveEntityByPiston(noclipDir, entity, dist, moveDir);
-	}
-
-	@Override
-	public void lithiumoxide$fixEntityWithinPistonBase(BlockPos pistonPos, Entity entity, Direction moveDir, double delta) {
-		fixEntityWithinPistonBase(pistonPos, entity, moveDir, delta);
-	}
-
 	@WrapMethod(method = "getCollisionRelatedBlockState()Lnet/minecraft/world/level/block/state/BlockState;")
 	private BlockState lithiumoxide$wrapGetCollisionRelatedBlockState(Operation<BlockState> original) {
-		if (!PistonConfig.isPistonEntityAllocEnabled()) {
-			return original.call();
-		}
 		if (!this.extending && this.isSourcePiston && this.movedState.getBlock() instanceof PistonBaseBlock) {
 			return PistonStateCache.getPistonHead(
 					this.progress > 0.25F,
@@ -129,8 +52,7 @@ public abstract class PistonMovingBlockEntityAllocMixin implements PistonMovingE
 			PistonMovingBlockEntity self,
 			Operation<Void> original
 	) {
-		if (PistonConfig.isPistonEntityAllocEnabled()
-				&& PistonMovingEntityHelper.moveCollidedEntities(level, pos, newProgress, self)) {
+		if (PistonMovingEntityHelper.moveCollidedEntities(level, pos, newProgress, self)) {
 			return;
 		}
 		original.call(level, pos, newProgress, self);
@@ -144,8 +66,7 @@ public abstract class PistonMovingBlockEntityAllocMixin implements PistonMovingE
 			PistonMovingBlockEntity self,
 			Operation<Void> original
 	) {
-		if (PistonConfig.isPistonEntityAllocEnabled()
-				&& PistonMovingEntityHelper.moveStuckEntities(level, pos, newProgress, self)) {
+		if (PistonMovingEntityHelper.moveStuckEntities(level, pos, newProgress, self)) {
 			return;
 		}
 		original.call(level, pos, newProgress, self);

@@ -1,9 +1,7 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.PoiBitmaskSearch;
 import com.lithiumoxide.ai.PoiRetryEntry;
-import com.lithiumoxide.config.LithiumOxideConfig;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.datafixers.util.Pair;
@@ -47,22 +45,12 @@ public abstract class AcquirePoiBitmaskMixin {
 			BiPredicate<net.minecraft.server.level.ServerLevel, BlockPos> validPoi,
 			Operation<BehaviorControl<PathfinderMob>> original
 	) {
-		final BehaviorControl<PathfinderMob> fallback = LithiumOxideConfig.DEBUG_MODE
-				? original.call(poiType, acquiringMemory, existingMemory, onlyIfAdult, entityEvent, validPoi)
-				: null;
 		final MutableLong nextScheduledStart = new MutableLong(0L);
 		final Long2ObjectMap<PoiRetryEntry> batchCache = new Long2ObjectOpenHashMap<>();
 
 		final OneShot<PathfinderMob> acquirePoi = BehaviorBuilder.create(instance -> instance
 				.group(instance.absent(existingMemory))
 				.apply(instance, accessor -> (level, body, timestamp) -> {
-					if (!AiConfig.isPoiBitmaskIndexEnabled() && fallback != null) {
-						final boolean started = fallback.tryStart(level, body, timestamp);
-						if (started) {
-							fallback.doStop(level, body, timestamp);
-						}
-						return started;
-					}
 					if (onlyIfAdult && body.isBaby()) {
 						return false;
 					}

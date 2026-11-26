@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.entity;
 
-import com.lithiumoxide.entity.EntityConfig;
 import com.lithiumoxide.entity.PiglinBabyCacheAccess;
 import com.lithiumoxide.entity.SynchedDataCacheHooks;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -31,10 +30,7 @@ public abstract class PiglinBabyCacheMixin implements PiglinBabyCacheAccess {
 
 	@WrapMethod(method = "isBaby")
 	private boolean lithiumoxide$fastIsBaby(Operation<Boolean> original) {
-		if (EntityConfig.isSynchedDataCacheEnabled()) {
-			return this.lithiumoxide$cachedBaby;
-		}
-		return original.call();
+		return this.lithiumoxide$cachedBaby;
 	}
 
 	@Override

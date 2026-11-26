@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.PoiBitmaskSearch;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -29,9 +28,6 @@ public abstract class PoiManagerBitmaskMixin {
 			PoiManager.Occupancy occupancy,
 			Operation<Optional<BlockPos>> original
 	) {
-		if (!AiConfig.isPoiBitmaskIndexEnabled()) {
-			return original.call(typePred, posPred, center, radius, occupancy);
-		}
 		return PoiBitmaskSearch.find((PoiManager) (Object) this, typePred, posPred, center, radius, occupancy);
 	}
 
@@ -45,9 +41,6 @@ public abstract class PoiManagerBitmaskMixin {
 			PoiManager.Occupancy occupancy,
 			Operation<Optional<BlockPos>> original
 	) {
-		if (!AiConfig.isPoiBitmaskIndexEnabled()) {
-			return original.call(typePred, center, radius, occupancy);
-		}
 		return PoiBitmaskSearch.findClosest((PoiManager) (Object) this, typePred, null, center, radius, occupancy);
 	}
 
@@ -62,9 +55,6 @@ public abstract class PoiManagerBitmaskMixin {
 			PoiManager.Occupancy occupancy,
 			Operation<Optional<BlockPos>> original
 	) {
-		if (!AiConfig.isPoiBitmaskIndexEnabled()) {
-			return original.call(typePred, posPred, center, radius, occupancy);
-		}
 		return PoiBitmaskSearch.findClosest((PoiManager) (Object) this, typePred, posPred, center, radius, occupancy);
 	}
 
@@ -78,9 +68,6 @@ public abstract class PoiManagerBitmaskMixin {
 			PoiManager.Occupancy occupancy,
 			Operation<Optional<Pair<Holder<PoiType>, BlockPos>>> original
 	) {
-		if (!AiConfig.isPoiBitmaskIndexEnabled()) {
-			return original.call(typePred, center, radius, occupancy);
-		}
 		return PoiBitmaskSearch.findClosestWithType((PoiManager) (Object) this, typePred, center, radius, occupancy);
 	}
 
@@ -95,9 +82,6 @@ public abstract class PoiManagerBitmaskMixin {
 			PoiManager.Occupancy occupancy,
 			Operation<Stream<Pair<Holder<PoiType>, BlockPos>>> original
 	) {
-		if (!AiConfig.isPoiBitmaskIndexEnabled()) {
-			return original.call(typePred, posPred, center, radius, occupancy);
-		}
 		return PoiBitmaskSearch.findNClosestFirstWithType(
 				(PoiManager) (Object) this,
 				typePred,
@@ -119,9 +103,6 @@ public abstract class PoiManagerBitmaskMixin {
 			PoiManager.Occupancy occupancy,
 			Operation<Long> original
 	) {
-		if (!AiConfig.isPoiBitmaskIndexEnabled()) {
-			return original.call(typePred, center, radius, occupancy);
-		}
 		return PoiBitmaskSearch.getCountInRange((PoiManager) (Object) this, typePred, center, radius, occupancy);
 	}
 
@@ -137,9 +118,6 @@ public abstract class PoiManagerBitmaskMixin {
 			RandomSource random,
 			Operation<Optional<BlockPos>> original
 	) {
-		if (!AiConfig.isPoiBitmaskIndexEnabled()) {
-			return original.call(typePred, posPred, occupancy, center, radius, random);
-		}
 		return PoiBitmaskSearch.getRandom((PoiManager) (Object) this, typePred, posPred, occupancy, center, radius, random);
 	}
 }

@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.BrainOwnerAccess;
 import com.lithiumoxide.ai.JobSiteClaimIndex;
 import com.lithiumoxide.ai.JobSiteIndexHelper;
@@ -56,11 +55,8 @@ public abstract class PoiCompetitorScanMixin {
 						instance.present(MemoryModuleType.NEAREST_LIVING_ENTITIES)
 				).apply(instance, (jobSite, nearestEntities) -> (level, body, timestamp) -> {
 					final GlobalPos pos = instance.get(jobSite);
-					if (!AiConfig.isPoiCompetitorIndexEnabled()) {
-						return lithiumoxide$runVanillaFallback(level, body, pos, instance.get(nearestEntities));
-					}
 
-					// Self-healing sync if villager was loaded/toggled without an up-to-date index entry
+					// Self-healing sync if villager was loaded without an up-to-date index entry
 					final VillagerJobSiteAccess bodyAccess = (VillagerJobSiteAccess) body;
 					final GlobalPos indexedPos = bodyAccess.lithiumoxide$getIndexedJobSite();
 					final ServerLevel indexedLevel = bodyAccess.lithiumoxide$getIndexedJobSiteLevel();
@@ -152,27 +148,5 @@ public abstract class PoiCompetitorScanMixin {
 			}
 		}
 		return false;
-	}
-
-	@Unique
-	private static boolean lithiumoxide$runVanillaFallback(
-			ServerLevel level,
-			Villager body,
-			GlobalPos pos,
-			List<LivingEntity> nearby
-	) {
-		final Optional<Holder<PoiType>> poiTypeOpt = level.getPoiManager().getType(pos.pos());
-		if (poiTypeOpt.isPresent()) {
-			final Holder<PoiType> poiType = poiTypeOpt.get();
-			Villager winner = body;
-			for (int i = 0, len = nearby.size(); i < len; i++) {
-				final LivingEntity entity = nearby.get(i);
-				if (entity instanceof Villager other && other != body && other.isAlive()
-						&& competesForSameJobsite(pos, poiType, other)) {
-					winner = selectWinner(winner, other);
-				}
-			}
-		}
-		return true;
 	}
 }

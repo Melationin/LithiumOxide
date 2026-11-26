@@ -9,10 +9,12 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -59,7 +61,7 @@ public abstract class ServerLevelMixin extends Level implements LastSectionCache
 	private void lithiumoxide$onInit(CallbackInfo ci) {
 		this.lithiumoxide$lastSectionKey = Long.MIN_VALUE;
 		this.lithiumoxide$lastSection = null;
-		this.lithiumoxide$mainThread = ((LevelThreadAccessor) (Object) this).lithiumoxide$getThread();
+		this.lithiumoxide$mainThread = this.thread;
 	}
 
 	@Override
@@ -71,7 +73,7 @@ public abstract class ServerLevelMixin extends Level implements LastSectionCache
 		if (key == this.lithiumoxide$lastSectionKey) {
 			final LevelChunkSection section = this.lithiumoxide$lastSection;
 			if (section != null) {
-				if (LithiumOxideConfig.isDebugStatsEnabled()) {
+				if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
 					LithiumOxideStats.recordBlockHit();
 				}
 				if (section.hasOnlyAir()) {
@@ -80,15 +82,104 @@ public abstract class ServerLevelMixin extends Level implements LastSectionCache
 				return section.getBlockState(x & 15, y & 15, z & 15);
 			}
 		}
-		return this.lithiumoxide$getBlockStateSlow(pos, x, y, z, key);
+		return this.lithiumoxide$getBlockStateSlow(x, y, z, key);
+	}
+
+	@Override
+	public BlockState lithiumoxide$getBlockStateXYZCached(int x, int y, int z) {
+		final long key = SectionPos.asLong(x >> 4, y >> 4, z >> 4);
+		if (key == this.lithiumoxide$lastSectionKey) {
+			final LevelChunkSection section = this.lithiumoxide$lastSection;
+			if (section != null) {
+				if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
+					LithiumOxideStats.recordBlockHit();
+				}
+				if (section.hasOnlyAir()) {
+					return LITHIUMOXIDE$AIR;
+				}
+				return section.getBlockState(x & 15, y & 15, z & 15);
+			}
+		}
+		return this.lithiumoxide$getBlockStateSlow(x, y, z, key);
+	}
+
+	@Override
+	public BlockState lithiumoxide$getBlockStateForCollisions(int x, int y, int z) {
+		final long key = SectionPos.asLong(x >> 4, y >> 4, z >> 4);
+		if (key == this.lithiumoxide$lastSectionKey) {
+			final LevelChunkSection section = this.lithiumoxide$lastSection;
+			if (section != null) {
+				if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
+					LithiumOxideStats.recordBlockHit();
+				}
+				if (section.hasOnlyAir()) {
+					return LITHIUMOXIDE$AIR;
+				}
+				return section.getBlockState(x & 15, y & 15, z & 15);
+			}
+		}
+		return this.lithiumoxide$getBlockStateForCollisionsSlow(x, y, z, key);
 	}
 
 	@Unique
-	private BlockState lithiumoxide$getBlockStateSlow(BlockPos pos, int x, int y, int z, long key) {
-		if (!LithiumOxideConfig.isLastSectionEnabled()) {
-			return super.getBlockState(pos);
+	private BlockState lithiumoxide$getBlockStateForCollisionsSlow(int x, int y, int z, long key) {
+		if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
+			LithiumOxideStats.recordBlockMiss();
 		}
-		if (LithiumOxideConfig.isDebugStatsEnabled()) {
+		final int cx = x >> 4;
+		final int cz = z >> 4;
+		final BlockGetter chunkGetter = this.getChunkForCollisions(cx, cz);
+		if (chunkGetter == null) {
+			return null;
+		}
+		if (this.isOutsideBuildHeight(y)) {
+			return LITHIUMOXIDE$VOID_AIR;
+		}
+		if (this.isDebug()) {
+			return chunkGetter.getBlockState(new BlockPos(x, y, z));
+		}
+		if (chunkGetter instanceof LevelChunk chunk) {
+			if (chunk.isEmpty()) {
+				return LITHIUMOXIDE$VOID_AIR;
+			}
+			final LevelChunkSection[] sections = chunk.getSections();
+			final int sectionIndex = this.getSectionIndex(y);
+			if (sectionIndex < 0 || sectionIndex >= sections.length) {
+				return LITHIUMOXIDE$VOID_AIR;
+			}
+			final LevelChunkSection section = sections[sectionIndex];
+			if (section == null) {
+				return LITHIUMOXIDE$AIR;
+			}
+			if (Thread.currentThread() == this.lithiumoxide$mainThread) {
+				this.lithiumoxide$lastSectionKey = key;
+				this.lithiumoxide$lastSection = section;
+			} else if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
+				LithiumOxideStats.recordBlockOffThread();
+			}
+			if (section.hasOnlyAir()) {
+				return LITHIUMOXIDE$AIR;
+			}
+			return section.getBlockState(x & 15, y & 15, z & 15);
+		}
+		if (chunkGetter instanceof ChunkAccess chunkAccess) {
+			final LevelChunkSection[] sections = chunkAccess.getSections();
+			final int sectionIndex = this.getSectionIndex(y);
+			if (sectionIndex < 0 || sectionIndex >= sections.length) {
+				return LITHIUMOXIDE$VOID_AIR;
+			}
+			final LevelChunkSection section = sections[sectionIndex];
+			if (section == null || section.hasOnlyAir()) {
+				return LITHIUMOXIDE$AIR;
+			}
+			return section.getBlockState(x & 15, y & 15, z & 15);
+		}
+		return chunkGetter.getBlockState(new BlockPos(x, y, z));
+	}
+
+	@Unique
+	private BlockState lithiumoxide$getBlockStateSlow(int x, int y, int z, long key) {
+		if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
 			LithiumOxideStats.recordBlockMiss();
 		}
 		if (this.isOutsideBuildHeight(y)) {
@@ -124,7 +215,7 @@ public abstract class ServerLevelMixin extends Level implements LastSectionCache
 		if (Thread.currentThread() == this.lithiumoxide$mainThread) {
 			this.lithiumoxide$lastSectionKey = key;
 			this.lithiumoxide$lastSection = section;
-		} else if (LithiumOxideConfig.isDebugStatsEnabled()) {
+		} else if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
 			LithiumOxideStats.recordBlockOffThread();
 		}
 		if (section.hasOnlyAir()) {
@@ -142,7 +233,7 @@ public abstract class ServerLevelMixin extends Level implements LastSectionCache
 		if (key == this.lithiumoxide$lastSectionKey) {
 			final LevelChunkSection section = this.lithiumoxide$lastSection;
 			if (section != null) {
-				if (LithiumOxideConfig.isDebugStatsEnabled()) {
+				if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
 					LithiumOxideStats.recordFluidHit();
 				}
 				if (!section.hasFluid()) {
@@ -156,10 +247,7 @@ public abstract class ServerLevelMixin extends Level implements LastSectionCache
 
 	@Unique
 	private FluidState lithiumoxide$getFluidStateSlow(BlockPos pos, int x, int y, int z, long key) {
-		if (!LithiumOxideConfig.isLastSectionEnabled()) {
-			return super.getFluidState(pos);
-		}
-		if (LithiumOxideConfig.isDebugStatsEnabled()) {
+		if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
 			LithiumOxideStats.recordFluidMiss();
 		}
 		if (this.isOutsideBuildHeight(y)) {
@@ -189,7 +277,7 @@ public abstract class ServerLevelMixin extends Level implements LastSectionCache
 		if (Thread.currentThread() == this.lithiumoxide$mainThread) {
 			this.lithiumoxide$lastSectionKey = key;
 			this.lithiumoxide$lastSection = section;
-		} else if (LithiumOxideConfig.isDebugStatsEnabled()) {
+		} else if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
 			LithiumOxideStats.recordFluidOffThread();
 		}
 		if (!section.hasFluid()) {
@@ -202,7 +290,7 @@ public abstract class ServerLevelMixin extends Level implements LastSectionCache
 	public void lithiumoxide$invalidateLastSection() {
 		this.lithiumoxide$lastSectionKey = Long.MIN_VALUE;
 		this.lithiumoxide$lastSection = null;
-		if (LithiumOxideConfig.isDebugStatsEnabled()) {
+		if (LithiumOxideConfig.DEBUG_STATS_ENABLED) {
 			LithiumOxideStats.recordInvalidation();
 		}
 	}

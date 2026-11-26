@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.LazySortedLivingEntityList;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,9 +17,6 @@ import java.util.Optional;
 public abstract class GolemSensorMixin {
 	@Inject(method = "checkForNearbyGolem(Lnet/minecraft/world/entity/LivingEntity;)V", at = @At("HEAD"), cancellable = true)
 	private static void lithiumoxide$fastCheckForNearbyGolem(LivingEntity body, CallbackInfo ci) {
-		if (!AiConfig.isFastVillagerSensorsEnabled()) {
-			return;
-		}
 		final Optional<List<LivingEntity>> optional = body.getBrain().getMemory(MemoryModuleType.NEAREST_LIVING_ENTITIES);
 		if (optional.isEmpty()) {
 			ci.cancel();

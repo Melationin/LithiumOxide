@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.NearestVisibleLivingEntitiesAccess;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -23,9 +22,6 @@ public abstract class VillagerBabiesSensorMixin {
 			cancellable = true
 	)
 	private void lithiumoxide$fastDoTick(ServerLevel level, LivingEntity body, CallbackInfo ci) {
-		if (!AiConfig.isFastVillagerSensorsEnabled()) {
-			return;
-		}
 		final Optional<NearestVisibleLivingEntities> opt =
 				body.getBrain().getMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES);
 		if (opt.isEmpty()) {

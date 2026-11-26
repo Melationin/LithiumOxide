@@ -94,7 +94,7 @@ public final class SixWayShapeUpdate implements CollectingNeighborUpdater.Neighb
 		}
 	}
 
-	private void clearRefs() {
+	public void clearRefs() {
 		this.fastLevel = null;
 		this.srcPos = null;
 		this.srcState = null;

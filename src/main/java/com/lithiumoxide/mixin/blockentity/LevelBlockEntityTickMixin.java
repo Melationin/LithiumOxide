@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.blockentity;
 
-import com.lithiumoxide.blockentity.BlockEntityConfig;
 import com.lithiumoxide.blockentity.CompactingBlockEntityIterator;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
@@ -30,7 +29,7 @@ public abstract class LevelBlockEntityTickMixin {
 			)
 	)
 	private Iterator<TickingBlockEntity> lithiumoxide$compactBlockEntityTickers(List<TickingBlockEntity> list) {
-		if (BlockEntityConfig.isEnabled() && list instanceof ArrayList<TickingBlockEntity> arrayList) {
+		if (list instanceof ArrayList<TickingBlockEntity> arrayList) {
 			return new CompactingBlockEntityIterator(arrayList);
 		}
 		return list.iterator();

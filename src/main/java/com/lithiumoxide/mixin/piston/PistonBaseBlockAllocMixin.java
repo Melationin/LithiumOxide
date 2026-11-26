@@ -1,7 +1,5 @@
 package com.lithiumoxide.mixin.piston;
 
-import com.lithiumoxide.piston.PistonBaseBridge;
-import com.lithiumoxide.piston.PistonConfig;
 import com.lithiumoxide.piston.PistonSignalHelper;
 import com.lithiumoxide.piston.PistonStructureHelper;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -13,25 +11,14 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.SignalGetter;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 
 /**
  * Applies allocation-free and inlined signal checking, extend checks, event execution,
  * and structure movement on {@link PistonBaseBlock} without altering vanilla logic or order.
  */
 @Mixin(PistonBaseBlock.class)
-public abstract class PistonBaseBlockAllocMixin implements PistonBaseBridge {
-	@Shadow
-	@Final
-	private boolean isSticky;
-
-	@Override
-	public boolean lithiumoxide$isSticky() {
-		return this.isSticky;
-	}
-
+public abstract class PistonBaseBlockAllocMixin {
 	@WrapMethod(method = "getNeighborSignal(Lnet/minecraft/world/level/SignalGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z")
 	private boolean lithiumoxide$wrapGetNeighborSignal(
 			SignalGetter signalGetter,
@@ -39,10 +26,7 @@ public abstract class PistonBaseBlockAllocMixin implements PistonBaseBridge {
 			Direction pushDirection,
 			Operation<Boolean> original
 	) {
-		if (PistonConfig.isPistonAllocInlineEnabled()) {
-			return PistonSignalHelper.getNeighborSignal(signalGetter, pos, pushDirection);
-		}
-		return original.call(signalGetter, pos, pushDirection);
+		return PistonSignalHelper.getNeighborSignal(signalGetter, pos, pushDirection);
 	}
 
 	@WrapMethod(method = "checkIfExtend(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V")
@@ -52,8 +36,7 @@ public abstract class PistonBaseBlockAllocMixin implements PistonBaseBridge {
 			BlockState state,
 			Operation<Void> original
 	) {
-		if (PistonConfig.isPistonAllocInlineEnabled()
-				&& level instanceof ServerLevel serverLevel
+		if (level instanceof ServerLevel serverLevel
 				&& serverLevel.getServer().isSameThread()) {
 			PistonStructureHelper.checkIfExtend((PistonBaseBlock) (Object) this, level, pos, state);
 			return;
@@ -70,8 +53,7 @@ public abstract class PistonBaseBlockAllocMixin implements PistonBaseBridge {
 			int b1,
 			Operation<Boolean> original
 	) {
-		if (PistonConfig.isPistonAllocInlineEnabled()
-				&& level instanceof ServerLevel serverLevel
+		if (level instanceof ServerLevel serverLevel
 				&& serverLevel.getServer().isSameThread()) {
 			return PistonStructureHelper.triggerEvent((PistonBaseBlock) (Object) this, state, level, pos, b0, b1);
 		}
@@ -86,8 +68,7 @@ public abstract class PistonBaseBlockAllocMixin implements PistonBaseBridge {
 			boolean extending,
 			Operation<Boolean> original
 	) {
-		if (PistonConfig.isPistonAllocInlineEnabled()
-				&& level instanceof ServerLevel serverLevel
+		if (level instanceof ServerLevel serverLevel
 				&& serverLevel.getServer().isSameThread()) {
 			return PistonStructureHelper.moveBlocks((PistonBaseBlock) (Object) this, level, pistonPos, facing, extending);
 		}

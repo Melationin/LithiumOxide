@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.explosion;
 
-import com.lithiumoxide.explosion.ExplosionConfig;
 import com.lithiumoxide.explosion.ExplosionRayCache;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -47,9 +46,6 @@ public abstract class ServerExplosionCalculateMixin {
 
 	@Inject(method = "calculateExplodedPositions()Ljava/util/List;", at = @At("HEAD"), cancellable = true)
 	private void lithiumoxide$calculateExplodedPositions(CallbackInfoReturnable<List<BlockPos>> cir) {
-		if (!ExplosionConfig.isEnabled()) {
-			return;
-		}
 		cir.setReturnValue(ExplosionRayCache.calculateExplodedPositions(
 				(ServerExplosion) (Object) this,
 				this.level,

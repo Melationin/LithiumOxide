@@ -42,19 +42,22 @@ High-performance server-side optimization mod built on top of [Lithium](https://
 15. **Sensor Summary Short-Circuits (`mixin.ai.fast_villager_sensors`)**
     - Caches `IRON_GOLEM`, `VILLAGER`, and the 11 `VillagerHostilesSensor` hostile entity types on `EntityType`, accumulates `byte sensorSummaryFlags` during `NearestLivingEntitySensor` collection onto `LazySortedLivingEntityList`, and short-circuits `GolemSensor.checkForNearbyGolem`, `VillagerBabiesSensor.doTick`, and `VillagerHostilesSensor` (`NearestVisibleLivingEntitySensor.doTick`) in O(1) when matching entity categories are absent (scanning raw backing lists without sorting when present).
 16. **SoA Nearest Living Entity Scan (`mixin.ai.soa_nearest_entity_scan`)**
-    - Reuses `PushSectionSoA` (`long[] livingBits` + `livingCount` + `unpushableLivingCount` maintained in `EntitySectionPushMixin`) inside `NearestLivingEntitySensor` via a zero-allocation `SoaLivingEntityCollector`, filtering contiguous SoA `double[] minX..maxZ` bounds before reading `entities[j]` in exact vanilla `EntitySectionStorage` & insertion order (skipping item/minecart-only sections in O(1), and falling back cleanly when `unpushableLivingCount > 0` or `entity_push=false`).
+    - Reuses `PushSectionSoA` (`long[] livingBits` + `livingCount` + `unpushableLivingCount` maintained in `EntitySectionPushMixin`) inside `NearestLivingEntitySensor` via a zero-allocation `SoaLivingEntityCollector`, filtering contiguous SoA `double[] minX..maxZ` bounds before reading `entities[j]` in exact vanilla `EntitySectionStorage` & insertion order (skipping item/minecart-only sections in O(1), automatically disabled when `mixin.entity.push_cramming=false`).
 17. **Vehicle Push & Pickup SoA Scan (`mixin.entity.vehicle_push_soa`)**
-    - Reuses `PushSectionSoA` (`visibleBits` + `minecartBits` + `minecartCount`) for `OldMinecartBehavior.pushAndPickupEntities()`, `NewMinecartBehavior.pickupEntities()`/`pushEntities()`, and `AbstractBoat.tick()` (`EntitySelector.pushableBy` query), collecting hits safely before `startRiding`/`push` in exact vanilla section & insertion order (skipping villager/item-only sections in O(1) during stationary/non-rideable minecart `minecartBits` scans, and falling back cleanly when `entity_push=false`).
+    - Reuses `PushSectionSoA` (`visibleBits` + `minecartBits` + `minecartCount`) for `OldMinecartBehavior.pushAndPickupEntities()`, `NewMinecartBehavior.pickupEntities()`/`pushEntities()`, and `AbstractBoat.tick()` (`EntitySelector.pushableBy` query), collecting hits safely before `startRiding`/`push` in exact vanilla section & insertion order (skipping villager/item-only sections in O(1) during stationary/non-rideable minecart `minecartBits` scans, automatically disabled when `mixin.entity.push_cramming=false`).
 18. **Allocation-Free & Inlined Piston Logic (`mixin.world.piston_alloc_inline`)**
     - Preserves 100% vanilla piston logic, update order, `HashMap` `deleteAfterMove` bucket order (`>= 2` leftovers), 0-tick block-dropping, and drop behavior while eliminating per-check `BlockPos`/`ArrayList` allocations in `PistonBaseBlock#getNeighborSignal` (`SignalGetter.hasDirectSignalTo` short-circuiting on `> 0`), `checkIfExtend`, and `moveBlocks`, precomputing `MOVING_PISTON`/`PISTON_HEAD` states (`PistonStateCache`), and fast-pathing air extensions.
 19. **Zero-Alloc Piston Block Entity Sweeps (`mixin.world.piston_entity_alloc`)**
     - Replaces per-tick `AABB`, `ArrayList`, predicate lambda, `toAabbs()`, and chained `setValue(...)` allocations in `PistonMovingBlockEntity#getCollisionRelatedBlockState`, `moveCollidedEntities`, and `moveStuckEntities` with cached `PISTON_HEAD` states, scalar 6-`double` sweep bounds probed directly against accessible `EntitySection` raw lists, and inlined full-cube collision math.
-20. **Zero-`BlockPos` Coordinate-First Shape Updates (`mixin.world.fast_shape_update`, static)**
+20. **Zero-`BlockPos` Coordinate-First Shape Updates (`mixin.world.fast_shape_update`)**
     - Wraps `BlockStateBase#updateNeighbourShapes` and `Block#updateFromNeighbourShapes` on `ServerLevel` main thread using direct `(x, y, z)` section reads and cached per-`Block` `updateShape` / Lithium `lithium$handleShapeUpdate` override flags (`BlockShapeClassifier`), skipping no-op neighbors (`AIR`, `STONE`, `SLIME_BLOCK`, `HONEY_BLOCK`, etc.) without allocating `MutableBlockPos`, `pos.immutable()`, or `ShapeUpdate`, and pooling single `SixWayShapeUpdate` batches during recursive cascades (`count > 0`).
+21. **Entity Collision Blocker Cache & Fast Supporting Block (`mixin.entity.collision_cache`)**
+    - Stores per-entity packed blocker coordinates (`lastBlockerY/X/Z`, `lastHeadBlockerX/Z`, `lastCeilingBlocker`) verified live against non-loading chunk/section reads with lazy single-box `VoxelShape` geometry caching (`VoxelShapeBoxCacheMixin`).
+    - Short-circuits Phase-1 axes on absorbing-element `0.0` hits (skipping full scans, entity collisions, and world-border checks), proves Phase-2 step-ups futile via generic ceiling-tightened single/dual-blocker Y-interval coverage in exact `Direction.axisStepOrder`, falls back to a pooled zero-`BlockCollisions` step-up scanner, and accelerates `Entity.checkSupportingBlock` with zero-allocation inner-first distance lower-bound pruning and exact `Vec3i.compareTo` tie-breaking.
 
 ## Configuration (`config/lithiumoxide.properties`)
 
-On first startup, LithiumOxide auto-generates `config/lithiumoxide.properties` (resolved via Fabric's config directory) with all defaults documented and commented out:
+LithiumOxide uses Lithium-style Mixin-load-time gating (changes require a server restart). On first startup, LithiumOxide auto-generates `config/lithiumoxide.properties` (resolved via Fabric's config directory) with all 24 options documented and commented out:
 
 | Key | Default | Description |
 |---|---|---|
@@ -76,18 +79,20 @@ On first startup, LithiumOxide auto-generates `config/lithiumoxide.properties` (
 | `mixin.ai.poi_bitmask_index` | `true` | Per-chunk-column & sub-chunk 64-bit POI bitmask index for `PoiManager` & `AcquirePoi` |
 | `mixin.ai.fast_brain_scheduler` | `true` | `Brain` memory-presence bitmask pruning, flat task table, `timedMemories` expiry, and `WakeUp` check order flip |
 | `mixin.ai.fast_villager_sensors` | `true` | `EntityType` flags & O(1) absence short-circuits in `GolemSensor`, `VillagerBabiesSensor`, and `VillagerHostilesSensor` |
-| `mixin.ai.soa_nearest_entity_scan` | `true` | Reuse `PushSectionSoA` `livingBits` & SoA AABBs in `NearestLivingEntitySensor` |
-| `mixin.entity.vehicle_push_soa` | `true` | Reuse `PushSectionSoA` `visibleBits` & `minecartBits` for Minecart and Boat push/pickup queries |
-| `mixin.world.piston_alloc_inline` | `true` | Zero-alloc & inlined piston signal/structure checks, precomputed moving states, and zero-HashMap fast paths |
+| `mixin.ai.soa_nearest_entity_scan` | `true` | Reuse `PushSectionSoA` `livingBits` & SoA AABBs in `NearestLivingEntitySensor` (requires `mixin.entity.push_cramming=true`) |
+| `mixin.entity.vehicle_push_soa` | `true` | Reuse `PushSectionSoA` `visibleBits` & `minecartBits` for Minecart and Boat push/pickup queries (requires `mixin.entity.push_cramming=true`) |
+| `mixin.world.piston_alloc_inline` | `true` | Zero-alloc & inlined piston signal/structure checks, precomputed states, and zero-HashMap fast paths |
 | `mixin.world.piston_entity_alloc` | `true` | Zero-alloc scalar entity sweep & honey-sticking checks and cached head collision states in `PistonMovingBlockEntity` |
-| `mixin.world.fast_shape_update` | `true` | Zero-`BlockPos` coordinate-first `updateNeighbourShapes` pruning, pooled `SixWayShapeUpdate`, and `updateFromNeighbourShapes` skip (static, restart required) |
+| `mixin.world.fast_shape_update` | `true` | Zero-`BlockPos` coordinate-first `updateNeighbourShapes` pruning, pooled `SixWayShapeUpdate`, and `updateFromNeighbourShapes` skip |
+| `mixin.entity.collision_cache` | `true` | Per-entity live-verified blocker cache, generic step-up interval-coverage short-circuit, and zero-alloc supporting-block search |
 
-Hierarchical parent prefixes (`mixin=false`, `mixin.world=false`, `mixin.entity=false`, `mixin.chunk=false`, `mixin.ai=false`) disable all child options beneath them.
+Hierarchical parent prefixes (`mixin=false`, `mixin.world=false`, `mixin.entity=false`, `mixin.chunk=false`, `mixin.ai=false`) disable all child options beneath them. Disabling `mixin.entity.push_cramming` also automatically disables its `PushSectionSoA` dependents (`mixin.entity.push_cramming.single_div`, `mixin.ai.soa_nearest_entity_scan`, and `mixin.entity.vehicle_push_soa`).
 
 ### Zero-Overhead Mixin Gating
 
 - Disabled options are rejected in `LithiumOxideMixinPlugin.shouldApplyMixin(...)` at Mixin load time, so disabled Mixin classes are never injected into Minecraft bytecode.
-- In normal mode (without `-Dlithiumoxide.debug=true`), the `/lithiumoxide` command mixin (`CommandsMixin`) is not injected, `MinecraftServerMixin` is only injected if `-Dlithiumoxide.debugStats=true`, and enabled hot-path checks fold to compile-time constants in HotSpot C2.
+- `MinecraftServerMixin` is only injected when both `mixin.world.last_section_cache` and `-Dlithiumoxide.debugStats=true` are active.
+- Shared-mixin feature flags are `static final boolean` constants that fold away completely in HotSpot C2.
 
 ## JVM `-D` Overrides
 
@@ -96,7 +101,6 @@ JVM system properties take highest priority over `config/lithiumoxide.properties
 - `-Dlithiumoxide.<key>=true|false` (e.g. `-Dlithiumoxide.mixin.world.explosions=false`)
 - `-Dlithiumoxide.options.<key>=true|false`
 - `-Dlithiumoxide.debugStats=true` — Enables `lastSection` hit/miss/invalidation statistics logging on server stop.
-- `-Dlithiumoxide.debug=true` — Enables runtime-toggle debug mode and registers `/lithiumoxide`.
 
 Backwards-compatible legacy `-D` flags:
 
@@ -105,19 +109,6 @@ Backwards-compatible legacy `-D` flags:
 - `-Dlithiumoxide.disableExplosion=true`
 - `-Dlithiumoxide.disableBlockEntityCompaction=true`
 - `-Dlithiumoxide.disablePow2Palette=true`
-
-## Debug Mode & `/lithiumoxide` Command (`-Dlithiumoxide.debug=true`)
-
-When started with `-Dlithiumoxide.debug=true`, any optimization that was enabled at Mixin load time can be temporarily toggled ON/OFF live in-game (requires OP level 2 / gamemaster, works from player chat and RCON). Options disabled in `config/lithiumoxide.properties` or via `-D` at Mixin load time remain un-injected (`[OFF (mixin-disabled)]`) and cannot be enabled without restarting.
-
-Subcommands:
-
-- `/lithiumoxide` or `/lithiumoxide list` — List all toggles (`last_section`, `entity_push`, `entity_push_single_div`, `explosion`, `block_entity_compaction`, `pow2_palette`, `poi_competitor_index`, `lazy_nearest_entities`, `set_look_and_interact`, `player_spatial_lookup`, `direct_section_iteration`, `fast_targeting_conditions`, `fast_line_of_sight`, `synched_data_cache`, `fast_piglin_sensor`, `poi_bitmask_index`, `fast_brain_scheduler`, `fast_villager_sensors`, `soa_nearest_entity_scan`, `vehicle_push_soa`, `piston_alloc_inline`, `piston_entity_alloc`, `debug_stats`) with live status (`[ON]`, `[OFF (runtime)]`, `[OFF (mixin-disabled)]`) and startup config values.
-- `/lithiumoxide set <option> <true|false>` — Set a Mixin-loaded option live.
-- `/lithiumoxide toggle <option>` — Flip a Mixin-loaded option live.
-- `/lithiumoxide all <true|false>` — Toggle all 21 core optimizations (`last_section`, `entity_push`, `explosion`, `block_entity_compaction`, `pow2_palette`, `poi_competitor_index`, `lazy_nearest_entities`, `set_look_and_interact`, `player_spatial_lookup`, `direct_section_iteration`, `fast_targeting_conditions`, `fast_line_of_sight`, `synched_data_cache`, `fast_piglin_sensor`, `poi_bitmask_index`, `fast_brain_scheduler`, `fast_villager_sensors`, `soa_nearest_entity_scan`, `vehicle_push_soa`, `piston_alloc_inline`, `piston_entity_alloc`) ON or OFF at once.
-- `/lithiumoxide stats` — Print `lastSection` cache hit/miss/off-thread/invalidation statistics.
-- `/lithiumoxide stats reset` — Reset `lastSection` statistics counters.
 
 ## Build
 

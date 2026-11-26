@@ -3,7 +3,7 @@
 	"id": "lithiumoxide",
 	"version": "${version}",
 	"name": "LithiumOxide",
-	"description": "Adds a ServerLevel 1-slot lastSection direct-read cache on top of Lithium for Minecraft 26.3.",
+	"description": "Server-side Minecraft 26.3 performance optimizations built on top of Lithium (lastSection cache, SoA entity/vehicle push & sensors, explosion caches, pow2 palettes, POI bitmasks, compiled Brain scheduler, allocation-free pistons, and coordinate-first shape updates).",
 	"authors": [
 		"LithiumOxide"
 	],

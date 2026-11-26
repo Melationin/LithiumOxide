@@ -13,10 +13,6 @@ public class LithiumOxideMod implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		LithiumOxideConfig.init();
-		LOGGER.info(
-				"LithiumOxide initialized (debug={}, debugStats={})",
-				LithiumOxideConfig.DEBUG_MODE,
-				LithiumOxideConfig.DEBUG_STATS_ENABLED
-		);
+		LOGGER.info("LithiumOxide initialized (debugStats={})", LithiumOxideConfig.DEBUG_STATS_ENABLED);
 	}
 }

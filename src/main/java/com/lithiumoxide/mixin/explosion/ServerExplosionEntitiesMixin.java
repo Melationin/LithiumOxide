@@ -1,7 +1,6 @@
 package com.lithiumoxide.mixin.explosion;
 
 import com.lithiumoxide.explosion.ExplosionCollisionGrid;
-import com.lithiumoxide.explosion.ExplosionConfig;
 import com.lithiumoxide.explosion.ExplosionGridManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -43,7 +42,7 @@ public abstract class ServerExplosionEntitiesMixin {
 
 	@Inject(method = "hurtEntities()V", at = @At("HEAD"))
 	private void lithiumoxide$onHurtEntitiesEnter(CallbackInfo ci) {
-		if (!ExplosionConfig.isEnabled() || this.radius < 1.0E-5F) {
+		if (this.radius < 1.0E-5F) {
 			return;
 		}
 		this.lithiumoxide$pushedGrid = ExplosionGridManager.pushGrid(
@@ -68,9 +67,6 @@ public abstract class ServerExplosionEntitiesMixin {
 			cancellable = true
 	)
 	private static void lithiumoxide$getSeenPercent(Vec3 explosionCenter, Entity entity, CallbackInfoReturnable<Float> cir) {
-		if (!ExplosionConfig.isEnabled()) {
-			return;
-		}
 		if (entity.level() instanceof ServerLevel serverLevel) {
 			final ExplosionCollisionGrid grid = ExplosionGridManager.getActiveGrid(serverLevel);
 			if (grid != null) {

@@ -1,7 +1,6 @@
 package com.lithiumoxide.mixin.ai;
 
 import com.google.common.collect.ImmutableList;
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.BrainMemoryTrackerAccess;
 import com.lithiumoxide.ai.BrainTaskCompiler;
 import com.lithiumoxide.ai.MemoryModuleTypeBitAccess;
@@ -79,9 +78,6 @@ public abstract class BrainSchedulerMixin<E extends LivingEntity> implements Bra
 	@Shadow
 	@Final
 	private Set<Activity> activeActivities;
-
-	@Shadow
-	public abstract List<BehaviorControl<? super E>> getRunningBehaviors();
 
 	@Unique
 	private final ArrayList<MemorySlot<?>> lithiumoxide$timedMemories = new ArrayList<>(4);
@@ -266,10 +262,6 @@ public abstract class BrainSchedulerMixin<E extends LivingEntity> implements Bra
 
 	@WrapMethod(method = "forgetOutdatedMemories()V")
 	private void lithiumoxide$wrapForgetOutdatedMemories(Operation<Void> original) {
-		if (!AiConfig.isFastBrainSchedulerEnabled()) {
-			original.call();
-			return;
-		}
 		final ArrayList<MemorySlot<?>> timed = this.lithiumoxide$timedMemories;
 		for (int i = timed.size() - 1; i >= 0; i--) {
 			final MemorySlot<?> slot = timed.get(i);
@@ -306,11 +298,6 @@ public abstract class BrainSchedulerMixin<E extends LivingEntity> implements Bra
 			E body,
 			Operation<Void> original
 	) {
-		if (!AiConfig.isFastBrainSchedulerEnabled()) {
-			this.lithiumoxide$needsStatusSync = true;
-			original.call(level, body);
-			return;
-		}
 		final BrainTaskCompiler.CompiledBrainTasks<E> compiled = lithiumoxide$ensureCompiled();
 		final BehaviorControl<? super E>[] activeTasks = compiled.activeTasks;
 		final int len = activeTasks.length;
@@ -376,18 +363,6 @@ public abstract class BrainSchedulerMixin<E extends LivingEntity> implements Bra
 			E body,
 			Operation<Void> original
 	) {
-		if (!AiConfig.isFastBrainSchedulerEnabled()) {
-			if (lithiumoxide$hasRunningBits()) {
-				final List<BehaviorControl<? super E>> trackedByOrig = this.getRunningBehaviors();
-				original.call(level, body);
-				lithiumoxide$tickRemainingBitsNotIn(level, body, trackedByOrig);
-			} else {
-				original.call(level, body);
-			}
-			this.lithiumoxide$needsStatusSync = true;
-			return;
-		}
-
 		final BrainTaskCompiler.CompiledBrainTasks<E> compiled = lithiumoxide$ensureCompiled();
 		if (!lithiumoxide$hasRunningBits()) {
 			return;
@@ -437,25 +412,6 @@ public abstract class BrainSchedulerMixin<E extends LivingEntity> implements Bra
 
 	@WrapMethod(method = "stopAll(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;)V")
 	private void lithiumoxide$wrapStopAll(ServerLevel level, E body, Operation<Void> original) {
-		if (!AiConfig.isFastBrainSchedulerEnabled()) {
-			if (lithiumoxide$hasRunningBits()) {
-				final List<BehaviorControl<? super E>> origRunning = this.getRunningBehaviors();
-				final BrainTaskCompiler.CompiledBrainTasks<E> compiled = lithiumoxide$ensureCompiled();
-				final long gameTime = body.level().getGameTime();
-				for (BehaviorControl<? super E> task : compiled.allTasks) {
-					if (task.getStatus() == Behavior.Status.RUNNING && !origRunning.contains(task)) {
-						task.doStop(level, body, gameTime);
-					}
-				}
-				this.lithiumoxide$runningAllBits = 0L;
-				if (this.lithiumoxide$runningExtraBits != null) {
-					this.lithiumoxide$runningExtraBits.clear();
-				}
-			}
-			original.call(level, body);
-			return;
-		}
-
 		final BrainTaskCompiler.CompiledBrainTasks<E> compiled = lithiumoxide$ensureCompiled();
 		if (!lithiumoxide$hasRunningBits()) {
 			return;
@@ -488,9 +444,6 @@ public abstract class BrainSchedulerMixin<E extends LivingEntity> implements Bra
 	private List<BehaviorControl<? super E>> lithiumoxide$wrapGetRunningBehaviors(
 			Operation<List<BehaviorControl<? super E>>> original
 	) {
-		if (!AiConfig.isFastBrainSchedulerEnabled()) {
-			return original.call();
-		}
 		final BrainTaskCompiler.CompiledBrainTasks<E> compiled = lithiumoxide$ensureCompiled();
 		if (!lithiumoxide$hasRunningBits()) {
 			return new ObjectArrayList<>(0);
@@ -514,50 +467,6 @@ public abstract class BrainSchedulerMixin<E extends LivingEntity> implements Bra
 			}
 		}
 		return out;
-	}
-
-	@Unique
-	private void lithiumoxide$tickRemainingBitsNotIn(
-			ServerLevel level,
-			E body,
-			List<BehaviorControl<? super E>> alreadyTicked
-	) {
-		final BrainTaskCompiler.CompiledBrainTasks<E> compiled = lithiumoxide$ensureCompiled();
-		final BehaviorControl<? super E>[] allTasks = compiled.allTasks;
-		final long gameTime = level.getGameTime();
-		long bits = this.lithiumoxide$runningAllBits;
-		while (bits != 0L) {
-			final int idx = Long.numberOfTrailingZeros(bits);
-			final long bit = 1L << idx;
-			bits &= ~bit;
-			if (idx >= allTasks.length) {
-				this.lithiumoxide$runningAllBits &= ~bit;
-				continue;
-			}
-			final BehaviorControl<? super E> task = allTasks[idx];
-			if (!alreadyTicked.contains(task) && task.getStatus() == Behavior.Status.RUNNING) {
-				task.tickOrStop(level, body, gameTime);
-			}
-			if (task.getStatus() != Behavior.Status.RUNNING) {
-				this.lithiumoxide$runningAllBits &= ~bit;
-			}
-		}
-		final BitSet extra = this.lithiumoxide$runningExtraBits;
-		if (extra != null && !extra.isEmpty()) {
-			for (int idx = extra.nextSetBit(64); idx >= 0; idx = extra.nextSetBit(idx + 1)) {
-				if (idx >= allTasks.length) {
-					extra.clear(idx);
-					continue;
-				}
-				final BehaviorControl<? super E> task = allTasks[idx];
-				if (!alreadyTicked.contains(task) && task.getStatus() == Behavior.Status.RUNNING) {
-					task.tickOrStop(level, body, gameTime);
-				}
-				if (task.getStatus() != Behavior.Status.RUNNING) {
-					extra.clear(idx);
-				}
-			}
-		}
 	}
 
 	@Unique

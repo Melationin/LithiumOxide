@@ -154,7 +154,7 @@ public final class PistonStructureHelper {
 			}
 		}
 
-		final boolean isSticky = ((PistonBaseBridge) piston).lithiumoxide$isSticky();
+		final boolean isSticky = piston.isSticky;
 		if (b0 == PistonBaseBlock.TRIGGER_EXTEND) {
 			if (!moveBlocks(piston, level, pos, direction, true)) {
 				return false;
@@ -244,7 +244,7 @@ public final class PistonStructureHelper {
 			level.setBlock(aheadPos, PistonStateCache.air(), 276);
 		}
 
-		final boolean isSticky = ((PistonBaseBridge) piston).lithiumoxide$isSticky();
+		final boolean isSticky = piston.isSticky;
 		final ResolverFrame f = acquireFrame();
 		try {
 			if (!resolveIntoFrame(
@@ -636,7 +636,6 @@ public final class PistonStructureHelper {
 	}
 
 	private static final class ResolverFrame {
-		boolean inUse;
 		final long[] toPush = new long[MAX_PUSH_DEPTH];
 		int toPushCount;
 		final long[] reorderScratch = new long[MAX_PUSH_DEPTH];

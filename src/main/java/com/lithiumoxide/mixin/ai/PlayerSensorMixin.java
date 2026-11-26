@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.PlayerSpatialGrid;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -29,9 +28,6 @@ public abstract class PlayerSensorMixin {
 			cancellable = true
 	)
 	private void lithiumoxide$fastDoTick(ServerLevel level, LivingEntity body, CallbackInfo ci) {
-		if (!AiConfig.isPlayerSpatialLookupEnabled()) {
-			return;
-		}
 		final Brain<?> brain = body.getBrain();
 		if (level.players().isEmpty()) {
 			brain.eraseMemory(MemoryModuleType.NEAREST_PLAYERS);

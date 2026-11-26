@@ -1,7 +1,5 @@
 package com.lithiumoxide.mixin.entity;
 
-import com.lithiumoxide.entity.EntityConfig;
-import com.lithiumoxide.push.PushConfig;
 import com.lithiumoxide.push.VehiclePushSoaHelper;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -20,9 +18,7 @@ public abstract class NewMinecartBehaviorPushMixin extends MinecartBehavior {
 
 	@WrapMethod(method = "pickupEntities(Lnet/minecraft/world/phys/AABB;)Z")
 	private boolean lithiumoxide$soaPickupEntities(AABB hitbox, Operation<Boolean> original) {
-		if (!EntityConfig.isVehiclePushSoaEnabled()
-				|| !PushConfig.isEntityPushEnabled()
-				|| !(this.level() instanceof ServerLevel serverLevel)
+		if (!(this.level() instanceof ServerLevel serverLevel)
 				|| !serverLevel.getServer().isSameThread()
 				|| !serverLevel.dragonParts().isEmpty()) {
 			return original.call(hitbox);
@@ -32,9 +28,7 @@ public abstract class NewMinecartBehaviorPushMixin extends MinecartBehavior {
 
 	@WrapMethod(method = "pushEntities(Lnet/minecraft/world/phys/AABB;)Z")
 	private boolean lithiumoxide$soaPushEntities(AABB hitbox, Operation<Boolean> original) {
-		if (!EntityConfig.isVehiclePushSoaEnabled()
-				|| !PushConfig.isEntityPushEnabled()
-				|| !(this.level() instanceof ServerLevel serverLevel)
+		if (!(this.level() instanceof ServerLevel serverLevel)
 				|| !serverLevel.getServer().isSameThread()
 				|| !serverLevel.dragonParts().isEmpty()) {
 			return original.call(hitbox);

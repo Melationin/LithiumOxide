@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.PlayerSpatialGrid;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -53,35 +52,8 @@ public abstract class SetEntityLookTargetSometimesMixin {
 		cir.setReturnValue(new OneShot<LivingEntity>() {
 			@Override
 			public boolean trigger(ServerLevel level, LivingEntity body, long timestamp) {
-				if (AiConfig.isPlayerSpatialLookupEnabled()) {
-					if (level.players().isEmpty()) {
-						return false;
-					}
-					final Brain<?> brain = body.getBrain();
-					if (!brain.checkMemory(MemoryModuleType.LOOK_TARGET, MemoryStatus.VALUE_ABSENT)) {
-						return false;
-					}
-					final Optional<NearestVisibleLivingEntities> visibleOpt =
-							brain.getMemoryInternal(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES);
-					if (visibleOpt == null || visibleOpt.isEmpty()) {
-						return false;
-					}
-					final ServerPlayer target = PlayerSpatialGrid.findClosestVisiblePlayer(
-							level,
-							body,
-							visibleOpt.get(),
-							maxDist,
-							maxDistSqr,
-							false
-					);
-					if (target == null) {
-						return false;
-					}
-					if (!ticker.tickDownAndCheck(level.getRandom())) {
-						return false;
-					}
-					brain.setMemory(MemoryModuleType.LOOK_TARGET, new EntityTracker(target, true));
-					return true;
+				if (level.players().isEmpty()) {
+					return false;
 				}
 				final Brain<?> brain = body.getBrain();
 				if (!brain.checkMemory(MemoryModuleType.LOOK_TARGET, MemoryStatus.VALUE_ABSENT)) {
@@ -92,15 +64,21 @@ public abstract class SetEntityLookTargetSometimesMixin {
 				if (visibleOpt == null || visibleOpt.isEmpty()) {
 					return false;
 				}
-				final Optional<LivingEntity> target = visibleOpt.get()
-						.findClosest(mob -> mob.is(type) && mob.distanceToSqr(body) <= maxDistSqr);
-				if (target.isEmpty()) {
+				final ServerPlayer target = PlayerSpatialGrid.findClosestVisiblePlayer(
+						level,
+						body,
+						visibleOpt.get(),
+						maxDist,
+						maxDistSqr,
+						false
+				);
+				if (target == null) {
 					return false;
 				}
 				if (!ticker.tickDownAndCheck(level.getRandom())) {
 					return false;
 				}
-				brain.setMemory(MemoryModuleType.LOOK_TARGET, new EntityTracker(target.get(), true));
+				brain.setMemory(MemoryModuleType.LOOK_TARGET, new EntityTracker(target, true));
 				return true;
 			}
 

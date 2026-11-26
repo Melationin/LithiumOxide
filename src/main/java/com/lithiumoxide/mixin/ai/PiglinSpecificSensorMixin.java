@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.LazySortedLivingEntityList;
 import com.lithiumoxide.ai.NearestVisibleLivingEntitiesAccess;
 import net.minecraft.server.level.ServerLevel;
@@ -59,9 +58,6 @@ public abstract class PiglinSpecificSensorMixin {
 			cancellable = true
 	)
 	private void lithiumoxide$fastDoTick(ServerLevel level, LivingEntity body, CallbackInfo ci) {
-		if (!AiConfig.isFastPiglinSensorEnabled()) {
-			return;
-		}
 		final Brain<?> brain = body.getBrain();
 		final Optional<NearestVisibleLivingEntities> visibleOpt =
 				brain.getMemoryInternal(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES);

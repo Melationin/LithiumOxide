@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.entity;
 
-import com.lithiumoxide.entity.EntityConfig;
 import com.lithiumoxide.entity.LivingEntityHealthCacheAccess;
 import com.lithiumoxide.entity.SynchedDataCacheHooks;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -41,18 +40,12 @@ public abstract class LivingEntityHealthCacheMixin implements LivingEntityHealth
 
 	@WrapMethod(method = "getHealth")
 	private float lithiumoxide$fastGetHealth(Operation<Float> original) {
-		if (EntityConfig.isSynchedDataCacheEnabled()) {
-			return this.lithiumoxide$cachedHealth;
-		}
-		return original.call();
+		return this.lithiumoxide$cachedHealth;
 	}
 
 	@WrapMethod(method = "isSleeping")
 	private boolean lithiumoxide$fastIsSleeping(Operation<Boolean> original) {
-		if (EntityConfig.isSynchedDataCacheEnabled()) {
-			return this.lithiumoxide$cachedSleeping;
-		}
-		return original.call();
+		return this.lithiumoxide$cachedSleeping;
 	}
 
 	@Override

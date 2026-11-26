@@ -33,19 +33,13 @@ public abstract class ServerLevelPushMixin implements ServerLevelPushAccess {
 
 	@Override
 	public EntitySectionStorage<Entity> lithiumoxide$getEntitySectionStorage() {
-		@SuppressWarnings("unchecked")
-		final PersistentEntitySectionManagerPushAccessor<Entity> accessor =
-				(PersistentEntitySectionManagerPushAccessor<Entity>) (Object) this.entityManager;
-		return accessor.lithiumoxide$getSectionStorage();
+		return this.entityManager.sectionStorage;
 	}
 
 	@Override
 	public boolean lithiumoxide$isChunkEntityTicking(int chunkX, int chunkZ) {
 		final long chunkKey = ChunkPos.pack(chunkX, chunkZ);
-		@SuppressWarnings("unchecked")
-		final PersistentEntitySectionManagerPushAccessor<Entity> accessor =
-				(PersistentEntitySectionManagerPushAccessor<Entity>) (Object) this.entityManager;
-		if (!accessor.lithiumoxide$getChunkVisibility().get(chunkKey).isTicking()) {
+		if (!this.entityManager.chunkVisibility.get(chunkKey).isTicking()) {
 			return false;
 		}
 		return this.chunkSource.chunkMap.getDistanceManager().inEntityTickingRange(chunkKey);

@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.palette;
 
-import com.lithiumoxide.palette.PaletteConfig;
 import net.minecraft.util.SimpleBitStorage;
 import org.apache.commons.lang3.Validate;
 import org.spongepowered.asm.mixin.Final;
@@ -78,13 +77,11 @@ public abstract class SimpleBitStorageMixin {
 	@Overwrite
 	public int get(int index) {
 		Validate.inclusiveBetween(0L, (long) (this.size - 1), (long) index);
-		if (PaletteConfig.isEnabled()) {
-			final int indexShift = this.lithiumoxide$indexShift;
-			if (indexShift >= 0) {
-				final int cell = index >>> indexShift;
-				final int bitOffset = (index & this.lithiumoxide$indexMask) << this.lithiumoxide$bitShift;
-				return (int) (this.data[cell] >>> bitOffset & this.mask);
-			}
+		final int indexShift = this.lithiumoxide$indexShift;
+		if (indexShift >= 0) {
+			final int cell = index >>> indexShift;
+			final int bitOffset = (index & this.lithiumoxide$indexMask) << this.lithiumoxide$bitShift;
+			return (int) (this.data[cell] >>> bitOffset & this.mask);
 		}
 		return this.lithiumoxide$getSlow(index);
 	}
@@ -97,16 +94,14 @@ public abstract class SimpleBitStorageMixin {
 	public void set(int index, int value) {
 		Validate.inclusiveBetween(0L, (long) (this.size - 1), (long) index);
 		Validate.inclusiveBetween(0L, this.mask, (long) value);
-		if (PaletteConfig.isEnabled()) {
-			final int indexShift = this.lithiumoxide$indexShift;
-			if (indexShift >= 0) {
-				final int cell = index >>> indexShift;
-				final long word = this.data[cell];
-				final int bitOffset = (index & this.lithiumoxide$indexMask) << this.lithiumoxide$bitShift;
-				final long mask = this.mask;
-				this.data[cell] = word & ~(mask << bitOffset) | ((long) value & mask) << bitOffset;
-				return;
-			}
+		final int indexShift = this.lithiumoxide$indexShift;
+		if (indexShift >= 0) {
+			final int cell = index >>> indexShift;
+			final long word = this.data[cell];
+			final int bitOffset = (index & this.lithiumoxide$indexMask) << this.lithiumoxide$bitShift;
+			final long mask = this.mask;
+			this.data[cell] = word & ~(mask << bitOffset) | ((long) value & mask) << bitOffset;
+			return;
 		}
 		this.lithiumoxide$setSlow(index, value);
 	}
@@ -119,17 +114,15 @@ public abstract class SimpleBitStorageMixin {
 	public int getAndSet(int index, int value) {
 		Validate.inclusiveBetween(0L, (long) (this.size - 1), (long) index);
 		Validate.inclusiveBetween(0L, this.mask, (long) value);
-		if (PaletteConfig.isEnabled()) {
-			final int indexShift = this.lithiumoxide$indexShift;
-			if (indexShift >= 0) {
-				final int cell = index >>> indexShift;
-				final long word = this.data[cell];
-				final int bitOffset = (index & this.lithiumoxide$indexMask) << this.lithiumoxide$bitShift;
-				final long mask = this.mask;
-				final int prev = (int) (word >>> bitOffset & mask);
-				this.data[cell] = word & ~(mask << bitOffset) | ((long) value & mask) << bitOffset;
-				return prev;
-			}
+		final int indexShift = this.lithiumoxide$indexShift;
+		if (indexShift >= 0) {
+			final int cell = index >>> indexShift;
+			final long word = this.data[cell];
+			final int bitOffset = (index & this.lithiumoxide$indexMask) << this.lithiumoxide$bitShift;
+			final long mask = this.mask;
+			final int prev = (int) (word >>> bitOffset & mask);
+			this.data[cell] = word & ~(mask << bitOffset) | ((long) value & mask) << bitOffset;
+			return prev;
 		}
 		return this.lithiumoxide$getAndSetSlow(index, value);
 	}

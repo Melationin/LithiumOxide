@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.PlayerSpatialGrid;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -42,14 +41,10 @@ public abstract class PiglinAiLookTargetMixin {
 			float maxDist,
 			Operation<OneShot<LivingEntity>> original
 	) {
-		final OneShot<LivingEntity> fallback = original.call(predicate, maxDist);
 		final float maxDistSqr = maxDist * maxDist;
 		return new OneShot<>() {
 			@Override
 			public boolean trigger(ServerLevel level, LivingEntity body, long timestamp) {
-				if (!AiConfig.isPlayerSpatialLookupEnabled()) {
-					return fallback.trigger(level, body, timestamp);
-				}
 				if (level.players().isEmpty()) {
 					return false;
 				}

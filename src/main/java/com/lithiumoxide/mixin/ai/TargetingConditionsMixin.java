@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.ai;
 
-import com.lithiumoxide.ai.AiConfig;
 import com.lithiumoxide.ai.LivingEntityVisibilityAccess;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -40,9 +39,6 @@ public abstract class TargetingConditionsMixin {
 			LivingEntity target,
 			Operation<Boolean> original
 	) {
-		if (!AiConfig.isFastTargetingConditionsEnabled()) {
-			return original.call(level, attacker, target);
-		}
 		if (attacker == target) {
 			return false;
 		}

@@ -1,6 +1,5 @@
 package com.lithiumoxide.mixin.entity;
 
-import com.lithiumoxide.entity.EntityConfig;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.core.BlockPos;
@@ -44,9 +43,6 @@ public abstract class LivingEntityClimbableCacheMixin {
 
 	@WrapMethod(method = "onClimbable")
 	private boolean lithiumoxide$fastOnClimbable(Operation<Boolean> original) {
-		if (!EntityConfig.isSynchedDataCacheEnabled()) {
-			return original.call();
-		}
 		final LivingEntity self = (LivingEntity) (Object) this;
 		if (self.isSpectator()) {
 			return false;

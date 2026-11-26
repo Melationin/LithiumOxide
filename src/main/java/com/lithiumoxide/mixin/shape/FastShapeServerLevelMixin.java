@@ -1,5 +1,6 @@
 package com.lithiumoxide.mixin.shape;
 
+import com.lithiumoxide.LastSectionCacheAccess;
 import com.lithiumoxide.shape.FastShapeLevelAccess;
 import com.lithiumoxide.shape.FastShapeUpdaterAccess;
 import net.minecraft.core.BlockPos;
@@ -53,6 +54,9 @@ public abstract class FastShapeServerLevelMixin extends Level implements FastSha
 
 	@Override
 	public BlockState lithiumoxide$getBlockStateXYZ(int x, int y, int z) {
+		if (this instanceof LastSectionCacheAccess cached) {
+			return cached.lithiumoxide$getBlockStateXYZCached(x, y, z);
+		}
 		if (this.isOutsideBuildHeight(y)) {
 			return LITHIUMOXIDE$SHAPE_VOID_AIR;
 		}
@@ -91,7 +95,7 @@ public abstract class FastShapeServerLevelMixin extends Level implements FastSha
 
 	@Override
 	public void lithiumoxide$updateNeighbourShapes(BlockState state, BlockPos pos, int flags, int limit) {
-		final CollectingNeighborUpdater updater = ((LevelNeighborUpdaterAccessor) this).lithiumoxide$getNeighborUpdater();
+		final CollectingNeighborUpdater updater = this.neighborUpdater;
 		if (updater != null && this.getServer().isSameThread()) {
 			((FastShapeUpdaterAccess) updater).lithiumoxide$updateNeighbourShapesXYZ(state, pos, flags, limit);
 			return;
