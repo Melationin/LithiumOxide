@@ -7,8 +7,4 @@ public interface ServerLevelPushAccess {
 	EntitySectionStorage<Entity> lithiumoxide$getEntitySectionStorage();
 
 	boolean lithiumoxide$isChunkEntityTicking(int chunkX, int chunkZ);
-
-	void lithiumoxide$markDirtyPushSection(PushSectionSoA soa);
-
-	void lithiumoxide$flushDirtyPushSections();
 }

@@ -1,40 +1,47 @@
 # gradle
-
 .gradle/
 build/
 out/
 classes/
 
-# eclipse
+# jars (keep Gradle wrapper)
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
 
+# eclipse
 *.launch
 
 # idea
-
 .idea/
 *.iml
 *.ipr
 *.iws
 
 # vscode
-
 .settings/
 .vscode/
 bin/
 .classpath
 .project
 
-# macos
-
+# macos / windows
 *.DS_Store
+*:Zone.Identifier
 
-# fabric
-
+# fabric / runtime / saves
 run/
 logs/
+*.log
+bench-run/
+world/
+saves/
+config/
 
-# java
+# python
+__pycache__/
+*.pyc
 
+# java profiling
 hs_err_*.log
 replay_*.log
 *.hprof

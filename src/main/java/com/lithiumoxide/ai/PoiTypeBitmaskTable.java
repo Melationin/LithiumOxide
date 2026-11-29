@@ -70,16 +70,8 @@ public final class PoiTypeBitmaskTable {
 		this.knownCacheablePredicates = known;
 	}
 
-	public int typeCount() {
-		return this.idToHolder.length;
-	}
-
 	public int slotCount() {
 		return Math.min(this.idToHolder.length, 64);
-	}
-
-	public int idOf(Holder<PoiType> holder) {
-		return this.holderToId.getInt(holder);
 	}
 
 	public int slotOf(Holder<PoiType> holder) {
@@ -138,7 +130,6 @@ public final class PoiTypeBitmaskTable {
 	}
 
 	private boolean isStatelessPredicate(Predicate<Holder<PoiType>> predicate) {
-		return this.knownCacheablePredicates.contains(predicate)
-				|| predicate.getClass().getDeclaredFields().length == 0;
+		return this.knownCacheablePredicates.contains(predicate);
 	}
 }

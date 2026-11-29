@@ -3,7 +3,7 @@
 	"id": "lithiumoxide",
 	"version": "${version}",
 	"name": "LithiumOxide",
-	"description": "Server-side Minecraft 26.3 performance optimizations built on top of Lithium (lastSection cache, SoA entity/vehicle push & sensors, explosion caches, pow2 palettes, POI bitmasks, compiled Brain scheduler, allocation-free pistons, and coordinate-first shape updates).",
+	"description": "Server-side Minecraft 26.3 performance optimizations built on top of Lithium (lastSection cache, SoA entity/vehicle push & sensors, explosion caches, pow2 palettes, POI bitmasks, compiled Brain scheduler, and coordinate-first shape updates).",
 	"authors": [
 		"LithiumOxide"
 	],

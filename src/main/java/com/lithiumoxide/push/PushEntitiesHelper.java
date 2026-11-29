@@ -142,7 +142,8 @@ public final class PushEntitiesHelper {
 										continue;
 									}
 									if (kinds[j] == EntityPushClassifier.KIND_STANDARD_LIVING) {
-										if (!isLivingEligible(other, chunkTicking, checkTeams, selfTeam, selfRule)) {
+										if (!isLivingEligible(other, chunkTicking)
+												|| (checkTeams && !isTeamPushAllowed(selfTeam, selfRule, other))) {
 											continue;
 										}
 										pushableCount++;
@@ -175,7 +176,7 @@ public final class PushEntitiesHelper {
 												dz *= scale;
 											}
 											if (!other.isVehicle()) {
-												soa.addPendingImpulse(j, -dx, -dz);
+												other.push(-dx, 0.0D, -dz);
 											}
 											if (selfWasPushable) {
 												selfDx += dx;
@@ -184,7 +185,8 @@ public final class PushEntitiesHelper {
 											}
 										}
 									} else {
-										if (!isSpecialEligible(other, checkTeams, selfTeam, selfRule)) {
+										if (!isSpecialEligible(other)
+												|| (checkTeams && !isTeamPushAllowed(selfTeam, selfRule, other))) {
 											continue;
 										}
 										pushableCount++;
@@ -232,7 +234,8 @@ public final class PushEntitiesHelper {
 											continue;
 										}
 										if (kinds[j] == EntityPushClassifier.KIND_STANDARD_LIVING) {
-											if (!isLivingEligible(other, chunkTicking, checkTeams, selfTeam, selfRule)) {
+											if (!isLivingEligible(other, chunkTicking)
+												|| (checkTeams && !isTeamPushAllowed(selfTeam, selfRule, other))) {
 												continue;
 											}
 											pushableCount++;
@@ -265,7 +268,7 @@ public final class PushEntitiesHelper {
 													dz *= scale;
 												}
 												if (!other.isVehicle()) {
-													soa.addPendingImpulse(j, -dx, -dz);
+													other.push(-dx, 0.0D, -dz);
 												}
 												if (selfWasPushable) {
 													selfDx += dx;
@@ -274,7 +277,8 @@ public final class PushEntitiesHelper {
 												}
 											}
 										} else {
-											if (!isSpecialEligible(other, checkTeams, selfTeam, selfRule)) {
+											if (!isSpecialEligible(other)
+												|| (checkTeams && !isTeamPushAllowed(selfTeam, selfRule, other))) {
 												continue;
 											}
 											pushableCount++;
@@ -337,37 +341,19 @@ public final class PushEntitiesHelper {
 		return true;
 	}
 
-	private static boolean isLivingEligible(
-			Entity other,
-			boolean chunkTicking,
-			boolean checkTeams,
-			PlayerTeam selfTeam,
-			Team.CollisionRule selfRule
-	) {
+	private static boolean isLivingEligible(Entity other, boolean chunkTicking) {
 		if (other.isSpectator()) {
 			return false;
 		}
 		final LivingEntity otherLiving = (LivingEntity) other;
 		if (chunkTicking) {
-			if (!otherLiving.isAlive() || otherLiving.onClimbable()) {
-				return false;
-			}
-		} else if (!otherLiving.isPushable()) {
-			return false;
+			return otherLiving.isAlive() && !otherLiving.onClimbable();
 		}
-		return !checkTeams || isTeamPushAllowed(selfTeam, selfRule, other);
+		return otherLiving.isPushable();
 	}
 
-	private static boolean isSpecialEligible(
-			Entity other,
-			boolean checkTeams,
-			PlayerTeam selfTeam,
-			Team.CollisionRule selfRule
-	) {
-		if (other.isSpectator() || !other.isPushable()) {
-			return false;
-		}
-		return !checkTeams || isTeamPushAllowed(selfTeam, selfRule, other);
+	private static boolean isSpecialEligible(Entity other) {
+		return !other.isSpectator() && other.isPushable();
 	}
 
 	private static boolean isPushSkipped(

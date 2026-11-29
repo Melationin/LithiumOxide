@@ -7,7 +7,6 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -25,8 +24,6 @@ public abstract class EntityPushMixin implements EntityPushStateAccess {
 	private PushSectionSoA lithiumoxide$pushSection;
 	@Unique
 	private int lithiumoxide$pushSlot = -1;
-	@Unique
-	private boolean lithiumoxide$hasPendingPush;
 
 	@Override
 	public PushSectionSoA lithiumoxide$getPushSection() {
@@ -42,21 +39,6 @@ public abstract class EntityPushMixin implements EntityPushStateAccess {
 	public void lithiumoxide$setPushSection(PushSectionSoA section, int slot) {
 		this.lithiumoxide$pushSection = section;
 		this.lithiumoxide$pushSlot = slot;
-	}
-
-	@Override
-	public void lithiumoxide$setHasPendingPush(boolean pending) {
-		this.lithiumoxide$hasPendingPush = pending;
-	}
-
-	@Override
-	public void lithiumoxide$flushPendingPush() {
-		this.lithiumoxide$hasPendingPush = false;
-		final PushSectionSoA soa = this.lithiumoxide$pushSection;
-		final int slot = this.lithiumoxide$pushSlot;
-		if (soa != null && slot >= 0) {
-			soa.flushSlot(slot, (Entity) (Object) this);
-		}
 	}
 
 	@Override
@@ -117,20 +99,6 @@ public abstract class EntityPushMixin implements EntityPushStateAccess {
 			if (slot >= 0) {
 				soa.updateBounds(slot, bb);
 			}
-		}
-	}
-
-	@Inject(method = "getDeltaMovement()Lnet/minecraft/world/phys/Vec3;", at = @At("HEAD"))
-	private void lithiumoxide$onGetDeltaMovement(CallbackInfoReturnable<Vec3> cir) {
-		if (this.lithiumoxide$hasPendingPush) {
-			this.lithiumoxide$flushPendingPush();
-		}
-	}
-
-	@Inject(method = "setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V", at = @At("HEAD"))
-	private void lithiumoxide$onSetDeltaMovement(Vec3 velocity, CallbackInfo ci) {
-		if (this.lithiumoxide$hasPendingPush) {
-			this.lithiumoxide$flushPendingPush();
 		}
 	}
 }

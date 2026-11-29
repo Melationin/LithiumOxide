@@ -70,7 +70,7 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 								"entity.AbstractBoatPushMixin" ->
 								LithiumOxideConfig.VEHICLE_PUSH_SOA_ENABLED;
 						case "entity.EntityCollisionCacheMixin",
-								"entity.VoxelShapeBoxCacheMixin" ->
+								"entity.VoxelShapeCollisionMixin" ->
 								LithiumOxideConfig.ENTITY_COLLISION_CACHE_ENABLED;
 						default -> {
 							LOGGER.error("No config rule matched LithiumOxide entity mixin '{}', disabling!", relativeName);
@@ -83,18 +83,6 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 				}
 				if (relativeName.startsWith("shape.")) {
 					yield LithiumOxideConfig.FAST_SHAPE_UPDATE_ENABLED;
-				}
-				if (relativeName.startsWith("piston.")) {
-					yield switch (relativeName) {
-						case "piston.PistonBaseBlockAllocMixin" ->
-								LithiumOxideConfig.PISTON_ALLOC_INLINE_ENABLED;
-						case "piston.PistonMovingBlockEntityAllocMixin" ->
-								LithiumOxideConfig.PISTON_ENTITY_ALLOC_ENABLED;
-						default -> {
-							LOGGER.error("No config rule matched LithiumOxide piston mixin '{}', disabling!", relativeName);
-							yield false;
-						}
-					};
 				}
 				if (relativeName.startsWith("blockentity.")) {
 					yield LithiumOxideConfig.BLOCK_ENTITY_COMPACTION_ENABLED;
@@ -118,10 +106,7 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 						case "ai.SetLookAndInteractMixin" ->
 								LithiumOxideConfig.SET_LOOK_AND_INTERACT_ENABLED
 										|| LithiumOxideConfig.PLAYER_SPATIAL_LOOKUP_ENABLED;
-						case "ai.ServerLevelPlayerGridMixin",
-								"ai.ServerPlayerGridMixin",
-								"ai.EntityPlayerGridMixin",
-								"ai.SetEntityLookTargetMixin",
+						case "ai.SetEntityLookTargetMixin",
 								"ai.SetEntityLookTargetSometimesMixin",
 								"ai.PlayerSensorMixin",
 								"ai.PiglinAiLookTargetMixin" ->
@@ -143,6 +128,8 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 								"ai.GateBehaviorEntryConditionMixin",
 								"ai.MemoryModuleTypeBitMixin",
 								"ai.MemorySlotTrackerMixin",
+								"ai.ShufflingListEntryMaskMixin",
+								"ai.ShufflingListShuffleMixin",
 								"ai.WakeUpMixin" ->
 								LithiumOxideConfig.FAST_BRAIN_SCHEDULER_ENABLED;
 						case "ai.EntityTypeSensorMixin",

@@ -7,9 +7,5 @@ public interface EntityPushStateAccess {
 
 	void lithiumoxide$setPushSection(PushSectionSoA section, int slot);
 
-	void lithiumoxide$setHasPendingPush(boolean pending);
-
-	void lithiumoxide$flushPendingPush();
-
 	boolean lithiumoxide$isCachedClimbable();
 }

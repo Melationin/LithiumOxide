@@ -51,8 +51,6 @@ public final class LithiumOxideConfig {
 	public static final String KEY_FAST_VILLAGER_SENSORS = "mixin.ai.fast_villager_sensors";
 	public static final String KEY_SOA_NEAREST_ENTITY_SCAN = "mixin.ai.soa_nearest_entity_scan";
 	public static final String KEY_VEHICLE_PUSH_SOA = "mixin.entity.vehicle_push_soa";
-	public static final String KEY_PISTON_ALLOC_INLINE = "mixin.world.piston_alloc_inline";
-	public static final String KEY_PISTON_ENTITY_ALLOC = "mixin.world.piston_entity_alloc";
 	public static final String KEY_FAST_SHAPE_UPDATE = "mixin.world.fast_shape_update";
 	public static final String KEY_ENTITY_COLLISION_CACHE = "mixin.entity.collision_cache";
 
@@ -95,7 +93,7 @@ public final class LithiumOxideConfig {
 		),
 		PLAYER_SPATIAL_LOOKUP(
 				KEY_PLAYER_SPATIAL_LOOKUP, true,
-				"Direct player-list (<6) & 64x64 2D player spatial bucket (>=6) lookup for player-only AI tasks/sensors."
+				"Direct ServerLevel.players() lookup for player-only Brain AI tasks and PlayerSensor (skips scanning NEAREST_VISIBLE_LIVING_ENTITIES)."
 		),
 		DIRECT_SECTION_ITERATION(
 				KEY_DIRECT_SECTION_ITERATION, true,
@@ -137,21 +135,13 @@ public final class LithiumOxideConfig {
 				KEY_VEHICLE_PUSH_SOA, true,
 				"Reuse PushSectionSoA visibleBits & minecartBits for Minecart and Boat push/pickup range queries (requires mixin.entity.push_cramming=true)."
 		),
-		PISTON_ALLOC_INLINE(
-				KEY_PISTON_ALLOC_INLINE, true,
-				"Allocation-free & inlined piston signal/structure checks, precomputed states, and zero-HashMap fast paths."
-		),
-		PISTON_ENTITY_ALLOC(
-				KEY_PISTON_ENTITY_ALLOC, true,
-				"Zero-alloc scalar entity sweep/sticking checks and cached head states in PistonMovingBlockEntity."
-		),
 		FAST_SHAPE_UPDATE(
 				KEY_FAST_SHAPE_UPDATE, true,
 				"Zero-BlockPos coordinate-first PP shape & NC neighbor update pruning and pooled CollectingNeighborUpdater entries."
 		),
 		ENTITY_COLLISION_CACHE(
 				KEY_ENTITY_COLLISION_CACHE, true,
-				"Per-entity live-verified blocker cache, generic step-up interval-coverage short-circuit, and zero-alloc supporting-block search."
+				"Per-entity live-verified blocker cache, step-up interval-coverage short-circuit, and a vanilla fall-back for everything unproven."
 		);
 
 		public final String key;
@@ -185,8 +175,6 @@ public final class LithiumOxideConfig {
 	public static final boolean FAST_VILLAGER_SENSORS_ENABLED;
 	public static final boolean SOA_NEAREST_ENTITY_SCAN_ENABLED;
 	public static final boolean VEHICLE_PUSH_SOA_ENABLED;
-	public static final boolean PISTON_ALLOC_INLINE_ENABLED;
-	public static final boolean PISTON_ENTITY_ALLOC_ENABLED;
 	public static final boolean FAST_SHAPE_UPDATE_ENABLED;
 	public static final boolean ENTITY_COLLISION_CACHE_ENABLED;
 	public static final boolean DEBUG_STATS_ENABLED;
@@ -232,8 +220,6 @@ public final class LithiumOxideConfig {
 		FAST_VILLAGER_SENSORS_ENABLED = result.effective.get(KEY_FAST_VILLAGER_SENSORS);
 		SOA_NEAREST_ENTITY_SCAN_ENABLED = result.effective.get(KEY_SOA_NEAREST_ENTITY_SCAN);
 		VEHICLE_PUSH_SOA_ENABLED = result.effective.get(KEY_VEHICLE_PUSH_SOA);
-		PISTON_ALLOC_INLINE_ENABLED = result.effective.get(KEY_PISTON_ALLOC_INLINE);
-		PISTON_ENTITY_ALLOC_ENABLED = result.effective.get(KEY_PISTON_ENTITY_ALLOC);
 		FAST_SHAPE_UPDATE_ENABLED = result.effective.get(KEY_FAST_SHAPE_UPDATE);
 		ENTITY_COLLISION_CACHE_ENABLED = result.effective.get(KEY_ENTITY_COLLISION_CACHE);
 		DEBUG_STATS_ENABLED = result.debugStats;

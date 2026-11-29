@@ -1,5 +1,6 @@
 package com.lithiumoxide.mixin.ai;
 
+import com.lithiumoxide.ai.ConditionalOneShot;
 import com.lithiumoxide.ai.PlayerSpatialGrid;
 import com.lithiumoxide.config.LithiumOxideConfig;
 import net.minecraft.server.level.ServerLevel;
@@ -10,7 +11,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.behavior.BehaviorControl;
 import net.minecraft.world.entity.ai.behavior.EntityTracker;
-import net.minecraft.world.entity.ai.behavior.OneShot;
 import net.minecraft.world.entity.ai.behavior.SetLookAndInteract;
 import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -22,6 +22,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -32,6 +33,13 @@ public abstract class SetLookAndInteractMixin {
 			MemoryModuleType.LOOK_TARGET,
 			MemoryModuleType.INTERACTION_TARGET,
 			MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES
+	);
+
+	@Unique
+	private static final Map<MemoryModuleType<?>, MemoryStatus> LITHIUMOXIDE$ENTRY_CONDITION = Map.of(
+			MemoryModuleType.LOOK_TARGET, MemoryStatus.REGISTERED,
+			MemoryModuleType.INTERACTION_TARGET, MemoryStatus.VALUE_ABSENT,
+			MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES, MemoryStatus.VALUE_PRESENT
 	);
 
 	@Inject(
@@ -46,29 +54,23 @@ public abstract class SetLookAndInteractMixin {
 	) {
 		final int interactionRangeSqr = interactionRange * interactionRange;
 		if (type == EntityTypes.PLAYER && LithiumOxideConfig.PLAYER_SPATIAL_LOOKUP_ENABLED) {
-			cir.setReturnValue(new OneShot<LivingEntity>() {
+			cir.setReturnValue(new ConditionalOneShot<LivingEntity>(
+					LITHIUMOXIDE$ENTRY_CONDITION,
+					LITHIUMOXIDE$REQUIRED_MEMORIES,
+					"OneShot[SetLookAndInteract(player_fast)]"
+			) {
 				@Override
 				public boolean trigger(ServerLevel level, LivingEntity body, long timestamp) {
-					if (level.players().isEmpty()) {
-						return false;
-					}
 					final Brain<?> brain = body.getBrain();
-					if (!brain.checkMemory(MemoryModuleType.LOOK_TARGET, MemoryStatus.REGISTERED)
-							|| !brain.checkMemory(MemoryModuleType.INTERACTION_TARGET, MemoryStatus.VALUE_ABSENT)) {
-						return false;
-					}
-					final Optional<NearestVisibleLivingEntities> visibleOpt =
-							brain.getMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES);
-					if (visibleOpt.isEmpty()) {
-						return false;
-					}
-					final ServerPlayer closest = PlayerSpatialGrid.findClosestVisiblePlayer(
+					final ServerPlayer closest = PlayerSpatialGrid.findClosestVisiblePlayerLazy(
 							level,
 							body,
-							visibleOpt.get(),
-							interactionRange,
+							brain,
+							MemoryModuleType.INTERACTION_TARGET,
+							MemoryModuleType.LOOK_TARGET,
 							interactionRangeSqr,
-							false
+							false,
+							null
 					);
 					if (closest == null) {
 						return false;
@@ -76,16 +78,6 @@ public abstract class SetLookAndInteractMixin {
 					brain.setMemory(MemoryModuleType.INTERACTION_TARGET, closest);
 					brain.setMemory(MemoryModuleType.LOOK_TARGET, new EntityTracker(closest, true));
 					return true;
-				}
-
-				@Override
-				public Set<MemoryModuleType<?>> getRequiredMemories() {
-					return LITHIUMOXIDE$REQUIRED_MEMORIES;
-				}
-
-				@Override
-				public String debugString() {
-					return "OneShot[SetLookAndInteract(player_fast)]";
 				}
 			});
 			return;

@@ -1,6 +1,6 @@
 package com.lithiumoxide.mixin.explosion;
 
-import com.lithiumoxide.explosion.ExplosionGridManager;
+import com.lithiumoxide.explosion.ExplosionCollisionGrid;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -11,7 +11,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Invalidates the active explosion collision grid cell in O(1) when a block changes
- * during {@code ServerExplosion.hurtEntities()} (e.g., from {@code Entity.hurtServer} side-effects).
+ * during {@code ServerExplosion.hurtEntities()} (e.g., from {@code Entity.hurtServer}
+ * side-effects).
  */
 @Mixin(Level.class)
 public abstract class LevelSetBlockMixin {
@@ -26,8 +27,9 @@ public abstract class LevelSetBlockMixin {
 			int recursionLeft,
 			CallbackInfoReturnable<Boolean> cir
 	) {
-		if (ExplosionGridManager.hasActiveGrid()) {
-			ExplosionGridManager.onBlockChanged((Level) (Object) this, pos.getX(), pos.getY(), pos.getZ());
+		final ExplosionCollisionGrid grid = ExplosionCollisionGrid.current;
+		if (grid != null) {
+			grid.onBlockChanged((Level) (Object) this, pos.getX(), pos.getY(), pos.getZ());
 		}
 	}
 }

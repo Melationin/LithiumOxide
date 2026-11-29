@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -52,11 +53,16 @@ public final class ExplosionCollisionGrid {
 	private static final BlockState AIR_STATE = Blocks.AIR.defaultBlockState();
 	private static final BlockState VOID_AIR_STATE = Blocks.VOID_AIR.defaultBlockState();
 
+	/**
+	 * Single-thread handoff slot: {@code hurtEntities()} creates a grid and publishes it here,
+	 * the static {@code getSeenPercent(Vec3, Entity)} reads it back. Main thread only.
+	 */
+	public static ExplosionCollisionGrid current;
+
 	private final long[] cells = new long[WORD_COUNT];
 	private final BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
 
 	ServerLevel boundLevel;
-	Thread mainThread;
 	private int originX;
 	private int originY;
 	private int originZ;
@@ -68,9 +74,8 @@ public final class ExplosionCollisionGrid {
 	private long prevSectionKey = Long.MIN_VALUE;
 	private LevelChunkSection prevSection;
 
-	public void bind(ServerLevel level, Thread thread, double centerX, double centerY, double centerZ) {
+	public void bind(ServerLevel level, double centerX, double centerY, double centerZ) {
 		this.boundLevel = level;
-		this.mainThread = thread;
 		this.originX = Mth.floor(centerX) - HALF_RADIUS;
 		this.originY = Mth.floor(centerY) - HALF_RADIUS;
 		this.originZ = Mth.floor(centerZ) - HALF_RADIUS;
@@ -84,14 +89,17 @@ public final class ExplosionCollisionGrid {
 
 	public void unbind() {
 		this.boundLevel = null;
-		this.mainThread = null;
 		this.initialized = false;
 		this.prevChunk = null;
 		this.prevSection = null;
 	}
 
-	public void onBlockChanged(int x, int y, int z) {
-		if (!this.initialized) {
+	public boolean isBoundTo(ServerLevel level) {
+		return level == this.boundLevel;
+	}
+
+	public void onBlockChanged(Level level, int x, int y, int z) {
+		if (level != this.boundLevel || !this.initialized) {
 			return;
 		}
 		final int lx = x - this.originX;

@@ -9,14 +9,5 @@ accessible field net/minecraft/world/level/entity/EntitySectionStorage sections 
 accessible field net/minecraft/world/level/entity/EntitySectionStorage sectionIds Lit/unimi/dsi/fastutil/longs/LongSortedSet;
 accessible field net/minecraft/world/level/entity/EntitySection storage Lnet/minecraft/util/ClassInstanceMultiMap;
 accessible field net/minecraft/util/ClassInstanceMultiMap allInstances Ljava/util/List;
-accessible field net/minecraft/world/level/block/piston/PistonBaseBlock isSticky Z
-accessible field net/minecraft/world/level/block/piston/PistonMovingBlockEntity movedState Lnet/minecraft/world/level/block/state/BlockState;
-accessible field net/minecraft/world/level/block/piston/PistonMovingBlockEntity extending Z
-accessible field net/minecraft/world/level/block/piston/PistonMovingBlockEntity isSourcePiston Z
-accessible field net/minecraft/world/level/block/piston/PistonMovingBlockEntity progress F
-accessible method net/minecraft/world/level/block/piston/PistonMovingBlockEntity getExtendedProgress (F)F
-accessible method net/minecraft/world/level/block/piston/PistonMovingBlockEntity getCollisionRelatedBlockState ()Lnet/minecraft/world/level/block/state/BlockState;
-accessible method net/minecraft/world/level/block/piston/PistonMovingBlockEntity isStickyForEntities ()Z
-accessible method net/minecraft/world/level/block/piston/PistonMovingBlockEntity moveEntityByPiston (Lnet/minecraft/core/Direction;Lnet/minecraft/world/entity/Entity;DLnet/minecraft/core/Direction;)V
-accessible method net/minecraft/world/level/block/piston/PistonMovingBlockEntity fixEntityWithinPistonBase (Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/core/Direction;D)V
 accessible field net/minecraft/world/level/chunk/Strategy globalPaletteBitsInMemory I
+accessible field net/minecraft/world/entity/ai/behavior/ShufflingList entries Ljava/util/List;

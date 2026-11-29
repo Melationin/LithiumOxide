@@ -704,6 +704,70 @@ public final class PoiBitmaskSearch {
 		return bestRecord;
 	}
 
+	/** Record callback shared by every section scan. Returning {@code true} stops the scan. */
+	private interface RecordSink {
+		boolean accept(PoiRecord record, long distSq);
+	}
+
+	/**
+	 * Walks the records of one {@link PoiSection} in the exact vanilla order (single-type fast path,
+	 * otherwise the per-type insertion order) and hands each occupancy-matching record to
+	 * {@code sink}.
+	 */
+	private static void visitSectionRecords(
+			PoiSection section,
+			PoiTypeBitmaskTable table,
+			Predicate<Holder<PoiType>> typePred,
+			PoiManager.Occupancy occupancy,
+			long secMatchMask,
+			int cxCenter,
+			int cyCenter,
+			int czCenter,
+			RecordSink sink
+	) {
+		final PoiSectionBitmaskAccess sec = (PoiSectionBitmaskAccess) section;
+		if (table.isExactSingleBit(secMatchMask)) {
+			final Holder<PoiType> single = table.holderForSlot(Long.numberOfTrailingZeros(secMatchMask));
+			if (single == null) {
+				return;
+			}
+			visitRecords(sec.lithiumoxide$getRecordsByType(single), occupancy, cxCenter, cyCenter, czCenter, sink);
+			return;
+		}
+		for (Map.Entry<Holder<PoiType>, Set<PoiRecord>> e : sec.lithiumoxide$getByTypeMap().entrySet()) {
+			final int slot = table.slotOf(e.getKey());
+			if ((secMatchMask & (1L << slot)) == 0L) {
+				continue;
+			}
+			if (slot == PoiTypeBitmaskTable.OVERFLOW_BIT_INDEX && !typePred.test(e.getKey())) {
+				continue;
+			}
+			if (visitRecords(e.getValue(), occupancy, cxCenter, cyCenter, czCenter, sink)) {
+				return;
+			}
+		}
+	}
+
+	/** @return {@code true} when the sink asked to stop */
+	private static boolean visitRecords(
+			Set<PoiRecord> records,
+			PoiManager.Occupancy occupancy,
+			int cxCenter,
+			int cyCenter,
+			int czCenter,
+			RecordSink sink
+	) {
+		if (records == null || records.isEmpty()) {
+			return false;
+		}
+		for (PoiRecord r : records) {
+			if (matchesOccupancy(r, occupancy) && sink.accept(r, distSq(cxCenter, cyCenter, czCenter, r.getPos()))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static BlockPos findFirstInSection(
 			PoiSection section,
 			PoiTypeBitmaskTable table,
@@ -716,43 +780,20 @@ public final class PoiBitmaskSearch {
 			int czCenter,
 			long radiusSq
 	) {
-		final PoiSectionBitmaskAccess sec = (PoiSectionBitmaskAccess) section;
-		if (table.isExactSingleBit(secMatchMask)) {
-			final Holder<PoiType> single = table.holderForSlot(Long.numberOfTrailingZeros(secMatchMask));
-			final Set<PoiRecord> set = single != null ? sec.lithiumoxide$getRecordsByType(single) : null;
-			if (set == null || set.isEmpty()) {
-				return null;
-			}
-			for (PoiRecord r : set) {
-				if (matchesOccupancy(r, occupancy)) {
-					final BlockPos pos = r.getPos();
-					if (distSq(cxCenter, cyCenter, czCenter, pos) <= radiusSq
-							&& (posPred == null || posPred.test(pos))) {
-						return pos;
+		final BlockPos[] found = new BlockPos[1];
+		visitSectionRecords(section, table, typePred, occupancy, secMatchMask, cxCenter, cyCenter, czCenter,
+				(record, dSq) -> {
+					if (dSq > radiusSq) {
+						return false;
 					}
-				}
-			}
-			return null;
-		}
-		for (Map.Entry<Holder<PoiType>, Set<PoiRecord>> e : sec.lithiumoxide$getByTypeMap().entrySet()) {
-			final int slot = table.slotOf(e.getKey());
-			if ((secMatchMask & (1L << slot)) == 0L) {
-				continue;
-			}
-			if (slot == PoiTypeBitmaskTable.OVERFLOW_BIT_INDEX && !typePred.test(e.getKey())) {
-				continue;
-			}
-			for (PoiRecord r : e.getValue()) {
-				if (matchesOccupancy(r, occupancy)) {
-					final BlockPos pos = r.getPos();
-					if (distSq(cxCenter, cyCenter, czCenter, pos) <= radiusSq
-							&& (posPred == null || posPred.test(pos))) {
-						return pos;
+					final BlockPos pos = record.getPos();
+					if (posPred != null && !posPred.test(pos)) {
+						return false;
 					}
-				}
-			}
-		}
-		return null;
+					found[0] = pos;
+					return true;
+				});
+		return found[0];
 	}
 
 	private static PoiRecord findClosestInSection(
@@ -768,63 +809,28 @@ public final class PoiBitmaskSearch {
 			PoiRecord bestRecord,
 			long bestDistSq
 	) {
-		final PoiSectionBitmaskAccess sec = (PoiSectionBitmaskAccess) section;
-		if (table.isExactSingleBit(secMatchMask)) {
-			final Holder<PoiType> single = table.holderForSlot(Long.numberOfTrailingZeros(secMatchMask));
-			final Set<PoiRecord> set = single != null ? sec.lithiumoxide$getRecordsByType(single) : null;
-			if (set == null || set.isEmpty()) {
-				return bestRecord;
-			}
-			for (PoiRecord r : set) {
-				if (!matchesOccupancy(r, occupancy)) {
-					continue;
-				}
-				final BlockPos pos = r.getPos();
-				final long dSq = distSq(cxCenter, cyCenter, czCenter, pos);
-				if (dSq > bestDistSq) {
-					continue;
-				}
-				if (posPred != null && !posPred.test(pos)) {
-					continue;
-				}
-				if (bestRecord == null || dSq < bestDistSq
-						|| (dSq == bestDistSq && compareSectionOrder(pos, bestRecord.getPos()) < 0)) {
-					bestRecord = r;
-					bestDistSq = dSq;
-				}
-			}
-			return bestRecord;
-		}
-		for (Map.Entry<Holder<PoiType>, Set<PoiRecord>> e : sec.lithiumoxide$getByTypeMap().entrySet()) {
-			final int slot = table.slotOf(e.getKey());
-			if ((secMatchMask & (1L << slot)) == 0L) {
-				continue;
-			}
-			if (slot == PoiTypeBitmaskTable.OVERFLOW_BIT_INDEX && !typePred.test(e.getKey())) {
-				continue;
-			}
-			for (PoiRecord r : e.getValue()) {
-				if (!matchesOccupancy(r, occupancy)) {
-					continue;
-				}
-				final BlockPos pos = r.getPos();
-				final long dSq = distSq(cxCenter, cyCenter, czCenter, pos);
-				if (dSq > bestDistSq) {
-					continue;
-				}
-				if (posPred != null && !posPred.test(pos)) {
-					continue;
-				}
-				if (bestRecord == null || dSq < bestDistSq
-						|| (dSq == bestDistSq && compareSectionOrder(pos, bestRecord.getPos()) < 0)) {
-					bestRecord = r;
-					bestDistSq = dSq;
-				}
-			}
-		}
-		return bestRecord;
+		final PoiRecord[] best = {bestRecord};
+		final long[] bestDist = {bestDistSq};
+		visitSectionRecords(section, table, typePred, occupancy, secMatchMask, cxCenter, cyCenter, czCenter,
+				(record, dSq) -> {
+					if (dSq > bestDist[0]) {
+						return false;
+					}
+					final BlockPos pos = record.getPos();
+					if (posPred != null && !posPred.test(pos)) {
+						return false;
+					}
+					if (best[0] == null || dSq < bestDist[0]
+							|| (dSq == bestDist[0] && compareSectionOrder(pos, best[0].getPos()) < 0)) {
+						best[0] = record;
+						bestDist[0] = dSq;
+					}
+					return false;
+				});
+		return best[0];
 	}
 
+	@SuppressWarnings("unchecked")
 	private static ArrayList<PoiRecord> collectMatchingInSection(
 			PoiSection section,
 			PoiTypeBitmaskTable table,
@@ -838,57 +844,22 @@ public final class PoiBitmaskSearch {
 			long maxDistSq,
 			ArrayList<PoiRecord> out
 	) {
-		final PoiSectionBitmaskAccess sec = (PoiSectionBitmaskAccess) section;
-		if (table.isExactSingleBit(secMatchMask)) {
-			final Holder<PoiType> single = table.holderForSlot(Long.numberOfTrailingZeros(secMatchMask));
-			final Set<PoiRecord> set = single != null ? sec.lithiumoxide$getRecordsByType(single) : null;
-			if (set == null || set.isEmpty()) {
-				return out;
-			}
-			for (PoiRecord r : set) {
-				if (!matchesOccupancy(r, occupancy)) {
-					continue;
-				}
-				final BlockPos pos = r.getPos();
-				if (distSq(cxCenter, cyCenter, czCenter, pos) > maxDistSq) {
-					continue;
-				}
-				if (posPred != null && !posPred.test(pos)) {
-					continue;
-				}
-				if (out == null) {
-					out = new ArrayList<>(8);
-				}
-				out.add(r);
-			}
-			return out;
-		}
-		for (Map.Entry<Holder<PoiType>, Set<PoiRecord>> e : sec.lithiumoxide$getByTypeMap().entrySet()) {
-			final int slot = table.slotOf(e.getKey());
-			if ((secMatchMask & (1L << slot)) == 0L) {
-				continue;
-			}
-			if (slot == PoiTypeBitmaskTable.OVERFLOW_BIT_INDEX && !typePred.test(e.getKey())) {
-				continue;
-			}
-			for (PoiRecord r : e.getValue()) {
-				if (!matchesOccupancy(r, occupancy)) {
-					continue;
-				}
-				final BlockPos pos = r.getPos();
-				if (distSq(cxCenter, cyCenter, czCenter, pos) > maxDistSq) {
-					continue;
-				}
-				if (posPred != null && !posPred.test(pos)) {
-					continue;
-				}
-				if (out == null) {
-					out = new ArrayList<>(8);
-				}
-				out.add(r);
-			}
-		}
-		return out;
+		final ArrayList<PoiRecord>[] holder = new ArrayList[] {out};
+		visitSectionRecords(section, table, typePred, occupancy, secMatchMask, cxCenter, cyCenter, czCenter,
+				(record, dSq) -> {
+					if (dSq > maxDistSq) {
+						return false;
+					}
+					if (posPred != null && !posPred.test(record.getPos())) {
+						return false;
+					}
+					if (holder[0] == null) {
+						holder[0] = new ArrayList<>(8);
+					}
+					holder[0].add(record);
+					return false;
+				});
+		return holder[0];
 	}
 
 	private static long countMatchingInSection(
@@ -902,36 +873,15 @@ public final class PoiBitmaskSearch {
 			int czCenter,
 			long radiusSq
 	) {
-		final PoiSectionBitmaskAccess sec = (PoiSectionBitmaskAccess) section;
-		long count = 0L;
-		if (table.isExactSingleBit(secMatchMask)) {
-			final Holder<PoiType> single = table.holderForSlot(Long.numberOfTrailingZeros(secMatchMask));
-			final Set<PoiRecord> set = single != null ? sec.lithiumoxide$getRecordsByType(single) : null;
-			if (set == null || set.isEmpty()) {
-				return 0L;
-			}
-			for (PoiRecord r : set) {
-				if (matchesOccupancy(r, occupancy) && distSq(cxCenter, cyCenter, czCenter, r.getPos()) <= radiusSq) {
-					count++;
-				}
-			}
-			return count;
-		}
-		for (Map.Entry<Holder<PoiType>, Set<PoiRecord>> e : sec.lithiumoxide$getByTypeMap().entrySet()) {
-			final int slot = table.slotOf(e.getKey());
-			if ((secMatchMask & (1L << slot)) == 0L) {
-				continue;
-			}
-			if (slot == PoiTypeBitmaskTable.OVERFLOW_BIT_INDEX && !typePred.test(e.getKey())) {
-				continue;
-			}
-			for (PoiRecord r : e.getValue()) {
-				if (matchesOccupancy(r, occupancy) && distSq(cxCenter, cyCenter, czCenter, r.getPos()) <= radiusSq) {
-					count++;
-				}
-			}
-		}
-		return count;
+		final long[] count = {0L};
+		visitSectionRecords(section, table, typePred, occupancy, secMatchMask, cxCenter, cyCenter, czCenter,
+				(record, dSq) -> {
+					if (dSq <= radiusSq) {
+						count[0]++;
+					}
+					return false;
+				});
+		return count[0];
 	}
 
 	private static boolean matchesOccupancy(PoiRecord r, PoiManager.Occupancy occupancy) {

@@ -93,9 +93,31 @@ public final class ExplosionRayCache {
 		final boolean isStandardCalc = isBaseCalc || calcClass == EntityBasedExplosionDamageCalculator.class;
 		final boolean skipAir = !fire;
 
+		final BlockPos.MutableBlockPos mpos = this.mutablePos;
+
+		// If the block at the explosion center absorbs even the strongest ray
+		// (radius * (0.7F + 1.0F * 0.6F)), every ray dies inside that first cell and the
+		// result set is always empty, so the 1352-ray surface loop can be skipped entirely.
+		final float maxIntensity = radius * 1.3F;
+		final int centerBx = Mth.floor(centerX);
+		final int centerBy = Mth.floor(centerY);
+		final int centerBz = Mth.floor(centerZ);
+		final BlockState centerState = this.getBlockStateFast(level, isDebug, centerBx, centerBy, centerBz);
+		final float centerDrop;
+		if (isStandardCalc && centerState.isAir()) {
+			centerDrop = 0.0F;
+		} else {
+			mpos.set(centerBx, centerBy, centerBz);
+			final Optional<Float> centerResistance = damageCalculator.getBlockExplosionResistance(
+					explosion, level, mpos, centerState, centerState.getFluidState());
+			centerDrop = centerResistance.isPresent() ? (centerResistance.get() + 0.3F) * 0.3F : 0.0F;
+		}
+		if (centerDrop >= maxIntensity) {
+			return new ObjectArrayList<>();
+		}
+
 		final double[] raySteps = ExplosionRayTable.RAY_STEPS;
 		final int rayLen = ExplosionRayTable.RAY_COUNT * 3;
-		final BlockPos.MutableBlockPos mpos = this.mutablePos;
 
 		for (int r = 0; r < rayLen; r += 3) {
 			final double stepX = raySteps[r];

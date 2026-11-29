@@ -9,9 +9,10 @@ import java.util.Arrays;
 
 /**
  * Per-section Structure-of-Arrays cache for entity-push iteration.
- * Preserves exact {@code ClassInstanceMultiMap} insertion order via append-only slots,
- * a primitive {@code visibleBits} bitmap for climb-hidden/live visibility, and
- * order-preserving tombstones + linear compaction.
+ *
+ * <p>Preserves exact {@code ClassInstanceMultiMap} insertion order via append-only slots, a
+ * primitive {@code visibleBits} bitmap for climb-hidden/live visibility, and order-preserving
+ * tombstones plus linear compaction.
  */
 public final class PushSectionSoA {
 	private static final int INITIAL_CAPACITY = 16;
@@ -26,21 +27,12 @@ public final class PushSectionSoA {
 	public double[] maxX;
 	public double[] maxY;
 	public double[] maxZ;
-	public double[] pendDx;
-	public double[] pendDz;
-	public boolean[] pendDirty;
 
-	/**
-	 * Bit {@code slot} is 1 iff {@code entities[slot] != null} and the slot is not climb-hidden.
-	 */
+	/** Bit {@code slot} is 1 iff {@code entities[slot] != null} and the slot is not climb-hidden. */
 	public long[] visibleBits;
-	/**
-	 * Bit {@code slot} is 1 iff {@code entities[slot] != null} and {@code entities[slot] instanceof LivingEntity}.
-	 */
+	/** Bit {@code slot} is 1 iff {@code entities[slot] != null} and it is a {@link LivingEntity}. */
 	public long[] livingBits;
-	/**
-	 * Bit {@code slot} is 1 iff {@code entities[slot] != null} and {@code entities[slot] instanceof AbstractMinecart}.
-	 */
+	/** Bit {@code slot} is 1 iff {@code entities[slot] != null} and it is an {@link AbstractMinecart}. */
 	public long[] minecartBits;
 	public int size;
 	public int visibleCount;
@@ -48,8 +40,6 @@ public final class PushSectionSoA {
 	public int minecartCount;
 	public int unpushableLivingCount;
 	public int tombstonedCount;
-	public int dirtyCount;
-	public boolean inDirtyList;
 
 	private final ServerLevelPushAccess ownerLevel;
 
@@ -65,9 +55,6 @@ public final class PushSectionSoA {
 		this.maxX = new double[INITIAL_CAPACITY];
 		this.maxY = new double[INITIAL_CAPACITY];
 		this.maxZ = new double[INITIAL_CAPACITY];
-		this.pendDx = new double[INITIAL_CAPACITY];
-		this.pendDz = new double[INITIAL_CAPACITY];
-		this.pendDirty = new boolean[INITIAL_CAPACITY];
 		final int wordCap = (INITIAL_CAPACITY + 63) >>> 6;
 		this.visibleBits = new long[wordCap];
 		this.livingBits = new long[wordCap];
@@ -106,9 +93,6 @@ public final class PushSectionSoA {
 		this.maxX[slot] = bb.maxX;
 		this.maxY[slot] = bb.maxY;
 		this.maxZ[slot] = bb.maxZ;
-		this.pendDx[slot] = 0.0D;
-		this.pendDz[slot] = 0.0D;
-		this.pendDirty[slot] = false;
 		state.lithiumoxide$setPushSection(this, slot);
 
 		final boolean hidden = kind == EntityPushClassifier.KIND_STANDARD_LIVING && state.lithiumoxide$isCachedClimbable();
@@ -151,11 +135,9 @@ public final class PushSectionSoA {
 				this.visibleBits[w] &= ~bit;
 				this.visibleCount--;
 			}
-		} else {
-			if (!wasVisible) {
-				this.visibleBits[w] |= bit;
-				this.visibleCount++;
-			}
+		} else if (!wasVisible) {
+			this.visibleBits[w] |= bit;
+			this.visibleCount++;
 		}
 	}
 
@@ -171,9 +153,6 @@ public final class PushSectionSoA {
 		this.maxX[to] = this.maxX[from];
 		this.maxY[to] = this.maxY[from];
 		this.maxZ[to] = this.maxZ[from];
-		this.pendDx[to] = this.pendDx[from];
-		this.pendDz[to] = this.pendDz[from];
-		this.pendDirty[to] = this.pendDirty[from];
 		((EntityPushStateAccess) moved).lithiumoxide$setPushSection(this, to);
 	}
 
@@ -185,18 +164,7 @@ public final class PushSectionSoA {
 		final int slot = state.lithiumoxide$getPushSlot();
 		if (slot < 0 || slot >= this.size || this.entities[slot] != entity) {
 			state.lithiumoxide$setPushSection(null, -1);
-			state.lithiumoxide$setHasPendingPush(false);
 			return;
-		}
-
-		final boolean hadPending = this.pendDirty[slot];
-		final double dx = this.pendDx[slot];
-		final double dz = this.pendDz[slot];
-		if (hadPending) {
-			this.pendDx[slot] = 0.0D;
-			this.pendDz[slot] = 0.0D;
-			this.pendDirty[slot] = false;
-			this.dirtyCount--;
 		}
 
 		final int w = slot >>> 6;
@@ -217,7 +185,6 @@ public final class PushSectionSoA {
 		this.tombstonedCount++;
 
 		state.lithiumoxide$setPushSection(null, -1);
-		state.lithiumoxide$setHasPendingPush(false);
 
 		if (this.tombstonedCount == this.size) {
 			this.size = 0;
@@ -230,10 +197,6 @@ public final class PushSectionSoA {
 			Arrays.fill(this.minecartBits, 0L);
 		} else if (this.tombstonedCount * 2 > this.size && this.size > INITIAL_CAPACITY) {
 			this.compact();
-		}
-
-		if (hadPending) {
-			applyImpulse(entity, dx, dz);
 		}
 	}
 
@@ -274,9 +237,6 @@ public final class PushSectionSoA {
 		}
 		if (write < oldSize) {
 			Arrays.fill(this.entities, write, oldSize, null);
-			Arrays.fill(this.pendDx, write, oldSize, 0.0D);
-			Arrays.fill(this.pendDz, write, oldSize, 0.0D);
-			Arrays.fill(this.pendDirty, write, oldSize, false);
 		}
 		final int firstTailWord = write >>> 6;
 		final int remBits = write & 63;
@@ -313,59 +273,6 @@ public final class PushSectionSoA {
 		this.maxZ[slot] = bb.maxZ;
 	}
 
-	public void addPendingImpulse(int slot, double dx, double dz) {
-		this.pendDx[slot] += dx;
-		this.pendDz[slot] += dz;
-		if (!this.pendDirty[slot]) {
-			this.pendDirty[slot] = true;
-			this.dirtyCount++;
-			((EntityPushStateAccess) this.entities[slot]).lithiumoxide$setHasPendingPush(true);
-			if (!this.inDirtyList && this.ownerLevel != null) {
-				this.inDirtyList = true;
-				this.ownerLevel.lithiumoxide$markDirtyPushSection(this);
-			}
-		}
-	}
-
-	public void flushSlot(int slot, Entity entity) {
-		if (slot < 0 || slot >= this.size || this.entities[slot] != entity || !this.pendDirty[slot]) {
-			return;
-		}
-		final double dx = this.pendDx[slot];
-		final double dz = this.pendDz[slot];
-		this.pendDx[slot] = 0.0D;
-		this.pendDz[slot] = 0.0D;
-		this.pendDirty[slot] = false;
-		this.dirtyCount--;
-		applyImpulse(entity, dx, dz);
-	}
-
-	public void flushAllPending() {
-		this.inDirtyList = false;
-		int remaining = this.dirtyCount;
-		if (remaining <= 0) {
-			return;
-		}
-		final int n = this.size;
-		for (int i = 0; i < n && remaining > 0; i++) {
-			if (this.pendDirty[i]) {
-				final Entity entity = this.entities[i];
-				if (entity == null) {
-					continue;
-				}
-				final double dx = this.pendDx[i];
-				final double dz = this.pendDz[i];
-				this.pendDx[i] = 0.0D;
-				this.pendDz[i] = 0.0D;
-				this.pendDirty[i] = false;
-				this.dirtyCount--;
-				remaining--;
-				((EntityPushStateAccess) entity).lithiumoxide$setHasPendingPush(false);
-				applyImpulse(entity, dx, dz);
-			}
-		}
-	}
-
 	public void invalidateAll() {
 		final int n = this.size;
 		for (int i = 0; i < n; i++) {
@@ -373,19 +280,8 @@ public final class PushSectionSoA {
 			if (entity == null) {
 				continue;
 			}
-			final EntityPushStateAccess state = (EntityPushStateAccess) entity;
-			final boolean hadPending = this.pendDirty[i];
-			final double dx = this.pendDx[i];
-			final double dz = this.pendDz[i];
 			this.entities[i] = null;
-			this.pendDx[i] = 0.0D;
-			this.pendDz[i] = 0.0D;
-			this.pendDirty[i] = false;
-			state.lithiumoxide$setPushSection(null, -1);
-			state.lithiumoxide$setHasPendingPush(false);
-			if (hadPending) {
-				applyImpulse(entity, dx, dz);
-			}
+			((EntityPushStateAccess) entity).lithiumoxide$setPushSection(null, -1);
 		}
 		this.size = 0;
 		this.visibleCount = 0;
@@ -396,16 +292,6 @@ public final class PushSectionSoA {
 		Arrays.fill(this.visibleBits, 0L);
 		Arrays.fill(this.livingBits, 0L);
 		Arrays.fill(this.minecartBits, 0L);
-		this.dirtyCount = 0;
-		this.inDirtyList = false;
-	}
-
-	private static void applyImpulse(Entity entity, double dx, double dz) {
-		if (dx != 0.0D || dz != 0.0D) {
-			entity.push(dx, 0.0D, dz);
-		} else {
-			entity.needsSync = true;
-		}
 	}
 
 	private void grow(int newCapacity) {
@@ -419,9 +305,6 @@ public final class PushSectionSoA {
 		this.maxX = Arrays.copyOf(this.maxX, newCapacity);
 		this.maxY = Arrays.copyOf(this.maxY, newCapacity);
 		this.maxZ = Arrays.copyOf(this.maxZ, newCapacity);
-		this.pendDx = Arrays.copyOf(this.pendDx, newCapacity);
-		this.pendDz = Arrays.copyOf(this.pendDz, newCapacity);
-		this.pendDirty = Arrays.copyOf(this.pendDirty, newCapacity);
 		final int newWordCap = (newCapacity + 63) >>> 6;
 		this.visibleBits = Arrays.copyOf(this.visibleBits, newWordCap);
 		this.livingBits = Arrays.copyOf(this.livingBits, newWordCap);

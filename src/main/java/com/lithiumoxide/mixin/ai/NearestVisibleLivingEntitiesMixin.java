@@ -22,7 +22,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -41,6 +40,9 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 
 	@Unique
 	private static final int LITHIUMOXIDE$BULK_MATCH_THRESHOLD = 32;
+
+	@Unique
+	private static final ArrayList<LivingEntity> LITHIUMOXIDE$NO_MATCH = new ArrayList<>(0);
 
 	@Unique
 	private ServerLevel lithiumoxide$level;
@@ -160,25 +162,57 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 		if (lazy.isSorted()) {
 			return this.lithiumoxide$findClosestSorted(raw, n, filter);
 		}
+		final ArrayList<LivingEntity> matches = lithiumoxide$collectUnsortedMatches(lazy, filter, raw);
+		if (matches == null) {
+			return this.lithiumoxide$findClosestSorted(raw, n, filter);
+		}
+		for (int i = 0, m = matches.size(); i < m; i++) {
+			final LivingEntity e = matches.get(i);
+			if (this.lithiumoxide$testLineOfSight(e)) {
+				return Optional.of(e);
+			}
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * Collects every entity matching {@code filter}, sorted by distance. Returns {@code null} once
+	 * more than {@link #LITHIUMOXIDE$BULK_MATCH_THRESHOLD} matches were seen, in which case the
+	 * caller must fall back to the already sorted backing list.
+	 */
+	@Unique
+	private ArrayList<LivingEntity> lithiumoxide$collectUnsortedMatches(
+			LazySortedLivingEntityList lazy,
+			Predicate<LivingEntity> filter,
+			List<LivingEntity> raw
+	) {
 		LivingEntity first = null;
 		ArrayList<LivingEntity> matches = null;
-		for (int i = 0; i < n; i++) {
+		for (int i = 0, n = raw.size(); i < n; i++) {
 			final LivingEntity e = raw.get(i);
-			if (filter.test(e)) {
-				if (first == null) {
-					first = e;
-				} else {
-					matches = lithiumoxide$appendMatch(matches, first, e);
-				}
+			if (!filter.test(e)) {
+				continue;
+			}
+			if (first == null) {
+				first = e;
+				continue;
+			}
+			matches = lithiumoxide$appendMatch(matches, first, e);
+			if (matches.size() > LITHIUMOXIDE$BULK_MATCH_THRESHOLD) {
+				lazy.ensureSorted();
+				return null;
 			}
 		}
 		if (first == null) {
-			return Optional.empty();
+			return LITHIUMOXIDE$NO_MATCH;
 		}
 		if (matches == null) {
-			return this.lithiumoxide$testLineOfSight(first) ? Optional.of(first) : Optional.empty();
+			matches = new ArrayList<>(1);
+			matches.add(first);
+			return matches;
 		}
-		return this.lithiumoxide$pickClosestMatch(matches, lazy.origin());
+		LazySortedLivingEntityList.sortByDistance(matches, lazy.origin());
+		return matches;
 	}
 
 	@Unique
@@ -210,44 +244,6 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 		return matches;
 	}
 
-	@Unique
-	private Optional<LivingEntity> lithiumoxide$pickClosestMatch(
-			ArrayList<LivingEntity> matches,
-			LivingEntity origin
-	) {
-		if (matches.size() == 2) {
-			final LivingEntity a = matches.get(0);
-			final LivingEntity b = matches.get(1);
-			final LivingEntity closer;
-			final LivingEntity farther;
-			if (Double.compare(
-					LazySortedLivingEntityList.distSq(origin, a),
-					LazySortedLivingEntityList.distSq(origin, b)
-			) <= 0) {
-				closer = a;
-				farther = b;
-			} else {
-				closer = b;
-				farther = a;
-			}
-			if (this.lithiumoxide$testLineOfSight(closer)) {
-				return Optional.of(closer);
-			}
-			if (this.lithiumoxide$testLineOfSight(farther)) {
-				return Optional.of(farther);
-			}
-			return Optional.empty();
-		}
-		LazySortedLivingEntityList.sortByDistance(matches, origin);
-		for (int i = 0, m = matches.size(); i < m; i++) {
-			final LivingEntity e = matches.get(i);
-			if (this.lithiumoxide$testLineOfSight(e)) {
-				return Optional.of(e);
-			}
-		}
-		return Optional.empty();
-	}
-
 	@Inject(
 			method = "findAll(Ljava/util/function/Predicate;)Ljava/lang/Iterable;",
 			at = @At("HEAD"),
@@ -275,32 +271,11 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 			Predicate<LivingEntity> filter
 	) {
 		final List<LivingEntity> raw = lazy.rawBacking();
-		LivingEntity first = null;
-		ArrayList<LivingEntity> matches = null;
-		for (int i = 0, n = raw.size(); i < n; i++) {
-			final LivingEntity e = raw.get(i);
-			if (filter.test(e)) {
-				if (first == null) {
-					first = e;
-				} else {
-					matches = lithiumoxide$appendMatch(matches, first, e);
-					if (matches.size() > LITHIUMOXIDE$BULK_MATCH_THRESHOLD) {
-						lazy.ensureSorted();
-						return Iterables.filter(
-								raw,
-								entity -> filter.test(entity) && this.lithiumoxide$testLineOfSight(entity)
-						);
-					}
-				}
-			}
-		}
-		if (first == null) {
-			return Collections.emptyList();
-		}
+		final ArrayList<LivingEntity> matches = lithiumoxide$collectUnsortedMatches(lazy, filter, raw);
 		if (matches == null) {
-			return Iterables.filter(Collections.singletonList(first), this::lithiumoxide$testLineOfSight);
+			return Iterables.filter(
+					raw, entity -> filter.test(entity) && this.lithiumoxide$testLineOfSight(entity));
 		}
-		LazySortedLivingEntityList.sortByDistance(matches, lazy.origin());
 		return Iterables.filter(matches, this::lithiumoxide$testLineOfSight);
 	}
 
@@ -329,30 +304,11 @@ public abstract class NearestVisibleLivingEntitiesMixin implements NearestVisibl
 			Predicate<LivingEntity> filter
 	) {
 		final List<LivingEntity> raw = lazy.rawBacking();
-		LivingEntity first = null;
-		ArrayList<LivingEntity> matches = null;
-		for (int i = 0, n = raw.size(); i < n; i++) {
-			final LivingEntity e = raw.get(i);
-			if (filter.test(e)) {
-				if (first == null) {
-					first = e;
-				} else {
-					matches = lithiumoxide$appendMatch(matches, first, e);
-					if (matches.size() > LITHIUMOXIDE$BULK_MATCH_THRESHOLD) {
-						lazy.ensureSorted();
-						return raw.stream()
-								.filter(entity -> filter.test(entity) && this.lithiumoxide$testLineOfSight(entity));
-					}
-				}
-			}
-		}
-		if (first == null) {
-			return Stream.empty();
-		}
+		final ArrayList<LivingEntity> matches = lithiumoxide$collectUnsortedMatches(lazy, filter, raw);
 		if (matches == null) {
-			return Stream.of(first).filter(this::lithiumoxide$testLineOfSight);
+			return raw.stream()
+					.filter(entity -> filter.test(entity) && this.lithiumoxide$testLineOfSight(entity));
 		}
-		LazySortedLivingEntityList.sortByDistance(matches, lazy.origin());
 		return matches.stream().filter(this::lithiumoxide$testLineOfSight);
 	}
 

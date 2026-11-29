@@ -12,5 +12,6 @@ public abstract class MinecraftServerMixin {
 	@Inject(method = "stopServer()V", at = @At("HEAD"))
 	private void lithiumoxide$onStopServer(CallbackInfo ci) {
 		LithiumOxideStats.logStats("server_stop");
+		com.lithiumoxide.entity.CollisionStats.log();
 	}
 }
