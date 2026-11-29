@@ -112,4 +112,4 @@ JAVA_HOME=/home/zhddsj/cpp/redstone-cpp/fabric-bench/jdk25 ./gradlew build --no-
 
 ## License
 
-Available under the CC0-1.0 license. See [LICENSE](LICENSE).
+Available under the GNU Lesser General Public License v3.0 (LGPL-3.0). See [LICENSE](LICENSE).
