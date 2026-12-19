@@ -19,10 +19,7 @@ import java.util.List;
 public abstract class ShufflingListShuffleMixin<U> implements ShufflingListFastAccess {
 	@Unique
 	private static final Comparator<ShufflingList.WeightedEntry<?>> LITHIUMOXIDE$WEIGHT_COMPARATOR =
-			(a, b) -> Double.compare(
-					((ShufflingListEntryMaskAccess) a).lithiumoxide$getRandWeight(),
-					((ShufflingListEntryMaskAccess) b).lithiumoxide$getRandWeight()
-			);
+			Comparator.comparingDouble(entry -> ((ShufflingListEntryMaskAccess) entry).lithiumoxide$getRandWeight());
 
 	@Shadow
 	@Final
@@ -47,50 +44,30 @@ public abstract class ShufflingListShuffleMixin<U> implements ShufflingListFastA
 	public void lithiumoxide$shuffleDirect() {
 		final List<ShufflingList.WeightedEntry<U>> list = this.entries;
 		final int n = list.size();
-		if (n == 0) {
-			return;
-		}
 		final RandomSource rng = this.random;
-		if (n == 1) {
-			((ShufflingListEntryMaskAccess) list.get(0)).lithiumoxide$setRandom(rng.nextFloat());
-			return;
-		}
 		for (int i = 0; i < n; i++) {
 			((ShufflingListEntryMaskAccess) list.get(i)).lithiumoxide$setRandom(rng.nextFloat());
 		}
-		if (n == 2) {
-			final ShufflingList.WeightedEntry<U> a = list.get(0);
-			final ShufflingList.WeightedEntry<U> b = list.get(1);
-			if (Double.compare(
-					((ShufflingListEntryMaskAccess) a).lithiumoxide$getRandWeight(),
-					((ShufflingListEntryMaskAccess) b).lithiumoxide$getRandWeight()
-			) > 0) {
-				list.set(0, b);
-				list.set(1, a);
-			}
-		} else if (n <= 16) {
-			for (int i = 1; i < n; i++) {
-				final ShufflingList.WeightedEntry<U> key = list.get(i);
-				final double keyWeight = ((ShufflingListEntryMaskAccess) key).lithiumoxide$getRandWeight();
-				int j = i - 1;
-				ShufflingList.WeightedEntry<U> prev = list.get(j);
-				if (Double.compare(((ShufflingListEntryMaskAccess) prev).lithiumoxide$getRandWeight(), keyWeight) > 0) {
-					list.set(j + 1, prev);
-					j--;
-					while (j >= 0) {
-						prev = list.get(j);
-						if (Double.compare(((ShufflingListEntryMaskAccess) prev).lithiumoxide$getRandWeight(), keyWeight) > 0) {
-							list.set(j + 1, prev);
-							j--;
-						} else {
-							break;
-						}
-					}
-					list.set(j + 1, key);
-				}
-			}
-		} else {
+		if (n > 16) {
 			list.sort(LITHIUMOXIDE$WEIGHT_COMPARATOR);
+			return;
+		}
+
+		// Stable insertion sort keeps equal weights in their original order.
+		for (int i = 1; i < n; i++) {
+			final var key = list.get(i);
+			int j = i;
+			while (j > 0) {
+				final var prev = list.get(j - 1);
+				if (LITHIUMOXIDE$WEIGHT_COMPARATOR.compare(prev, key) <= 0) {
+					break;
+				}
+				list.set(j, prev);
+				j--;
+			}
+			if (j != i) {
+				list.set(j, key);
+			}
 		}
 	}
 }

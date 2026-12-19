@@ -7,14 +7,12 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
-import net.minecraft.world.entity.ai.memory.NearestVisibleLivingEntities;
 import net.minecraft.world.entity.ai.sensing.Sensor;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
@@ -76,14 +74,11 @@ public final class PlayerSpatialGrid {
 				|| (requiredAbsentMemory != null && !brain.checkMemory(requiredAbsentMemory, MemoryStatus.VALUE_ABSENT))) {
 			return null;
 		}
-		final Optional<NearestVisibleLivingEntities> opt =
-				brain.getMemoryInternal(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES);
-		if (opt == null || opt.isEmpty()) {
+		if (!brain.hasMemoryValue(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES)) {
 			return null;
 		}
-		final NearestVisibleLivingEntities visible = opt.get();
 		if (matches == null) {
-			return isVisible(level, body, visible, first) ? first : null;
+			return Sensor.isEntityTargetable(level, body, first) ? first : null;
 		}
 		for (int i = 1, m = matches.size(); i < m; i++) {
 			final ServerPlayer key = matches.get(i);
@@ -97,7 +92,7 @@ public final class PlayerSpatialGrid {
 		}
 		for (int i = 0, m = matches.size(); i < m; i++) {
 			final ServerPlayer p = matches.get(i);
-			if (isVisible(level, body, visible, p)) {
+			if (Sensor.isEntityTargetable(level, body, p)) {
 				return p;
 			}
 		}
@@ -127,17 +122,6 @@ public final class PlayerSpatialGrid {
 			nearby.sort(Comparator.comparingDouble(body::distanceToSqr));
 		}
 		return nearby;
-	}
-
-	private static boolean isVisible(
-			ServerLevel level,
-			LivingEntity body,
-			NearestVisibleLivingEntities visible,
-			LivingEntity target
-	) {
-		return visible instanceof NearestVisibleLivingEntitiesAccess a
-				? a.lithiumoxide$testLineOfSight(target)
-				: Sensor.isEntityTargetable(level, body, target);
 	}
 
 	private static double distSq(double bx, double by, double bz, LivingEntity target) {

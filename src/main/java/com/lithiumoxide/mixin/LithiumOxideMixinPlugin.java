@@ -92,16 +92,12 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 				}
 				if (relativeName.startsWith("ai.")) {
 					yield switch (relativeName) {
-						case "ai.PoiCompetitorScanMixin",
-								"ai.BrainJobSiteMixin",
-								"ai.VillagerJobSiteMixin",
-								"ai.ServerLevelJobSiteMixin",
-								"ai.ServerLevelEntityCallbacksJobSiteMixin" ->
+						case "ai.PoiCompetitorScanMixin", "ai.PoiRecordClaimMixin" ->
 								LithiumOxideConfig.POI_COMPETITOR_INDEX_ENABLED;
 						case "ai.NearestLivingEntitySensorMixin" ->
 								LithiumOxideConfig.LAZY_NEAREST_ENTITIES_ENABLED
 										|| LithiumOxideConfig.SOA_NEAREST_ENTITY_SCAN_ENABLED;
-						case "ai.NearestVisibleLivingEntitiesMixin" ->
+						case "ai.NearestVisibleLivingEntitiesMixin", "ai.VillagerSensorMixin" ->
 								LithiumOxideConfig.LAZY_NEAREST_ENTITIES_ENABLED;
 						case "ai.SetLookAndInteractMixin" ->
 								LithiumOxideConfig.SET_LOOK_AND_INTERACT_ENABLED
@@ -115,11 +111,8 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 								"ai.LivingEntityVisibilityMixin",
 								"ai.EntityEquipmentVisibilityMixin" ->
 								LithiumOxideConfig.FAST_TARGETING_CONDITIONS_ENABLED;
-						case "ai.PiglinSpecificSensorMixin" ->
-								LithiumOxideConfig.FAST_PIGLIN_SENSOR_ENABLED;
 						case "ai.AcquirePoiBitmaskMixin",
 								"ai.PoiManagerBitmaskMixin",
-								"ai.PoiRecordBitmaskMixin",
 								"ai.PoiSectionBitmaskMixin",
 								"ai.SectionStorageBitmaskMixin" ->
 								LithiumOxideConfig.POI_BITMASK_INDEX_ENABLED;
@@ -132,11 +125,6 @@ public final class LithiumOxideMixinPlugin implements IMixinConfigPlugin {
 								"ai.ShufflingListShuffleMixin",
 								"ai.WakeUpMixin" ->
 								LithiumOxideConfig.FAST_BRAIN_SCHEDULER_ENABLED;
-						case "ai.EntityTypeSensorMixin",
-								"ai.GolemSensorMixin",
-								"ai.NearestVisibleLivingEntitySensorMixin",
-								"ai.VillagerBabiesSensorMixin" ->
-								LithiumOxideConfig.FAST_VILLAGER_SENSORS_ENABLED;
 						default -> {
 							LOGGER.error("No config rule matched LithiumOxide AI mixin '{}', disabling!", relativeName);
 							yield false;

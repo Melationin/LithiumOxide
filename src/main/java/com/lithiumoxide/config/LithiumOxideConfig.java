@@ -45,10 +45,8 @@ public final class LithiumOxideConfig {
 	public static final String KEY_FAST_TARGETING_CONDITIONS = "mixin.ai.fast_targeting_conditions";
 	public static final String KEY_FAST_LINE_OF_SIGHT = "mixin.entity.fast_line_of_sight";
 	public static final String KEY_SYNCHED_DATA_CACHE = "mixin.entity.synched_data_cache";
-	public static final String KEY_FAST_PIGLIN_SENSOR = "mixin.ai.fast_piglin_sensor";
 	public static final String KEY_POI_BITMASK_INDEX = "mixin.ai.poi_bitmask_index";
 	public static final String KEY_FAST_BRAIN_SCHEDULER = "mixin.ai.fast_brain_scheduler";
-	public static final String KEY_FAST_VILLAGER_SENSORS = "mixin.ai.fast_villager_sensors";
 	public static final String KEY_SOA_NEAREST_ENTITY_SCAN = "mixin.ai.soa_nearest_entity_scan";
 	public static final String KEY_VEHICLE_PUSH_SOA = "mixin.entity.vehicle_push_soa";
 	public static final String KEY_FAST_SHAPE_UPDATE = "mixin.world.fast_shape_update";
@@ -81,7 +79,7 @@ public final class LithiumOxideConfig {
 		),
 		POI_COMPETITOR_INDEX(
 				KEY_POI_COMPETITOR_INDEX, true,
-				"Per-ServerLevel O(1) reverse JOB_SITE claim index for Villager PoiCompetitorScan."
+				"Cache one villager UUID per job site to skip repeat scans."
 		),
 		LAZY_NEAREST_ENTITIES(
 				KEY_LAZY_NEAREST_ENTITIES, true,
@@ -111,21 +109,13 @@ public final class LithiumOxideConfig {
 				KEY_SYNCHED_DATA_CACHE, true,
 				"Direct primitive caches for Entity.DATA_SHARED_FLAGS_ID, LivingEntity.DATA_HEALTH_ID, and Piglin.DATA_BABY_ID."
 		),
-		FAST_PIGLIN_SENSOR(
-				KEY_FAST_PIGLIN_SENSOR, true,
-				"Single-pass direct PiglinSpecificSensor with read-only LOS check and reusable adult piglin lists."
-		),
 		POI_BITMASK_INDEX(
 				KEY_POI_BITMASK_INDEX, true,
-				"Per-chunk-column & sub-chunk 64-bit POI bitmask index for O(1) section/chunk pruning in PoiManager & AcquirePoi."
+				"Skip POI columns and sections by type and check occupancy on matching records."
 		),
 		FAST_BRAIN_SCHEDULER(
-				KEY_FAST_BRAIN_SCHEDULER, true,
-				"Brain memory-presence bitmask pruning, compiled flat task table, timed-slots expiry list, and WakeUp condition flip."
-		),
-		FAST_VILLAGER_SENSORS(
-				KEY_FAST_VILLAGER_SENSORS, true,
-				"EntityType villager-sensor flags & summary short-circuits in GolemSensor, VillagerBabiesSensor, and VillagerHostilesSensor."
+				KEY_FAST_BRAIN_SCHEDULER, false,
+				"Optional Brain scheduler with memory masks, timed expiry, flat tasks, GateBehavior, weighted shuffle and WakeUp optimizations."
 		),
 		SOA_NEAREST_ENTITY_SCAN(
 				KEY_SOA_NEAREST_ENTITY_SCAN, true,
@@ -169,10 +159,8 @@ public final class LithiumOxideConfig {
 	public static final boolean FAST_TARGETING_CONDITIONS_ENABLED;
 	public static final boolean FAST_LINE_OF_SIGHT_ENABLED;
 	public static final boolean SYNCHED_DATA_CACHE_ENABLED;
-	public static final boolean FAST_PIGLIN_SENSOR_ENABLED;
 	public static final boolean POI_BITMASK_INDEX_ENABLED;
 	public static final boolean FAST_BRAIN_SCHEDULER_ENABLED;
-	public static final boolean FAST_VILLAGER_SENSORS_ENABLED;
 	public static final boolean SOA_NEAREST_ENTITY_SCAN_ENABLED;
 	public static final boolean VEHICLE_PUSH_SOA_ENABLED;
 	public static final boolean FAST_SHAPE_UPDATE_ENABLED;
@@ -214,10 +202,8 @@ public final class LithiumOxideConfig {
 		FAST_TARGETING_CONDITIONS_ENABLED = result.effective.get(KEY_FAST_TARGETING_CONDITIONS);
 		FAST_LINE_OF_SIGHT_ENABLED = result.effective.get(KEY_FAST_LINE_OF_SIGHT);
 		SYNCHED_DATA_CACHE_ENABLED = result.effective.get(KEY_SYNCHED_DATA_CACHE);
-		FAST_PIGLIN_SENSOR_ENABLED = result.effective.get(KEY_FAST_PIGLIN_SENSOR);
 		POI_BITMASK_INDEX_ENABLED = result.effective.get(KEY_POI_BITMASK_INDEX);
 		FAST_BRAIN_SCHEDULER_ENABLED = result.effective.get(KEY_FAST_BRAIN_SCHEDULER);
-		FAST_VILLAGER_SENSORS_ENABLED = result.effective.get(KEY_FAST_VILLAGER_SENSORS);
 		SOA_NEAREST_ENTITY_SCAN_ENABLED = result.effective.get(KEY_SOA_NEAREST_ENTITY_SCAN);
 		VEHICLE_PUSH_SOA_ENABLED = result.effective.get(KEY_VEHICLE_PUSH_SOA);
 		FAST_SHAPE_UPDATE_ENABLED = result.effective.get(KEY_FAST_SHAPE_UPDATE);

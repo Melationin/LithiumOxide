@@ -3,885 +3,257 @@ package com.lithiumoxide.ai;
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.SectionPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiRecord;
-import net.minecraft.world.entity.ai.village.poi.PoiSection;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
+import net.minecraft.world.level.ChunkPos;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
- * Chunk-column and sub-chunk 64-bit bitmask-accelerated POI search helpers.
+ * Single-use POI query. Stream and terminal searches share type pruning.
  */
 public final class PoiBitmaskSearch {
-	private PoiBitmaskSearch() {
+	// One query owns its dynamic predicate results. Only known stable filters are cached across calls.
+	private final PoiManagerBitmaskAccess storage;
+	private final PoiTypeBitmaskTable table;
+	private final Predicate<Holder<PoiType>> type;
+	private final PoiManager.Occupancy occupancy;
+	private long tested;
+	private long matched;
+
+	public PoiBitmaskSearch(PoiManager manager, Predicate<Holder<PoiType>> type, PoiManager.Occupancy occupancy) {
+		this.storage = (PoiManagerBitmaskAccess) manager;
+		this.table = storage.lithiumoxide$getTypeBitmaskTable();
+		this.type = type;
+		this.occupancy = occupancy;
+		Long cached = table.resolveStaticMask(type);
+		// The overflow bit only says "maybe". Always check the real holder in that bucket.
+		tested = cached == null ? PoiTypeBitmaskTable.OVERFLOW_BIT : -1L;
+		matched = cached == null ? PoiTypeBitmaskTable.OVERFLOW_BIT : cached;
 	}
 
-	public static Optional<BlockPos> find(
-			PoiManager manager,
-			Predicate<Holder<PoiType>> typePred,
-			Predicate<BlockPos> posPred,
-			BlockPos center,
-			int radius,
-			PoiManager.Occupancy occupancy
-	) {
-		if (radius < 0) {
-			return Optional.empty();
+	private long matchingTypes(PoiColumnMask column) {
+		long available = column.types;
+		for (long bits = available & ~tested; bits != 0; bits &= bits - 1) {
+			int slot = Long.numberOfTrailingZeros(bits);
+			if (type.test(table.holderForSlot(slot))) matched |= 1L << slot;
 		}
-		final PoiManagerBitmaskAccess access = (PoiManagerBitmaskAccess) manager;
-		final PoiTypeBitmaskTable table = access.lithiumoxide$getTypeBitmaskTable();
-		final PoiTypeBitmaskTable.PredMaskEntry staticEntry = table.resolveStaticMask(typePred);
-		if (staticEntry != null && staticEntry.mask == 0L) {
-			return Optional.empty();
-		}
-
-		final long radiusSq = (long) radius * radius;
-		final int cxCenter = center.getX();
-		final int cyCenter = center.getY();
-		final int czCenter = center.getZ();
-		final int chunkRadius = Math.floorDiv(radius, 16) + 1;
-		final int centerCx = cxCenter >> 4;
-		final int centerCz = czCenter >> 4;
-		final int minCx = centerCx - chunkRadius;
-		final int maxCx = centerCx + chunkRadius;
-		final int minCz = centerCz - chunkRadius;
-		final int maxCz = centerCz + chunkRadius;
-		final int minSecY = access.lithiumoxide$getMinSectionY();
-
-		long dynTestedBits = 0L;
-		long dynMatchedBits = 0L;
-
-		// Vanilla ChunkPos.rangeClosed order: z outer, x inner, sectionY ascending
-		for (int cz = minCz; cz <= maxCz; cz++) {
-			for (int cx = minCx; cx <= maxCx; cx++) {
-				final long minChunkDistSq = minChunkDistSq(cxCenter, czCenter, cx, cz);
-				if (minChunkDistSq > radiusSq) {
-					continue;
-				}
-				final PoiColumnMask col = access.lithiumoxide$getOrLoadColumnMask(cx, cz);
-				final long colMask = col.maskFor(occupancy);
-				if (colMask == 0L) {
-					continue;
-				}
-
-				final long queryMask;
-				if (staticEntry != null) {
-					queryMask = staticEntry.mask;
-				} else {
-					final long untested = colMask & ~dynTestedBits & ~PoiTypeBitmaskTable.OVERFLOW_BIT;
-					if (untested != 0L) {
-						long b = untested;
-						while (b != 0L) {
-							final int slot = Long.numberOfTrailingZeros(b);
-							final Holder<PoiType> holder = table.holderForSlot(slot);
-							if (holder != null && typePred.test(holder)) {
-								dynMatchedBits |= (1L << slot);
-							}
-							dynTestedBits |= (1L << slot);
-							b &= b - 1L;
-						}
-					}
-					queryMask = dynMatchedBits | (colMask & PoiTypeBitmaskTable.OVERFLOW_BIT);
-				}
-
-				if ((colMask & queryMask) == 0L) {
-					continue;
-				}
-
-				final PoiSection[] sections = col.sections;
-				final int numSections = sections.length;
-				if (col.useNonEmptyBitset) {
-					long secBits = col.nonEmptyBits;
-					while (secBits != 0L) {
-						final int yIdx = Long.numberOfTrailingZeros(secBits);
-						secBits &= secBits - 1L;
-						final long secMatchMask = col.secMaskFor(occupancy, yIdx) & queryMask;
-						if (secMatchMask == 0L) {
-							continue;
-						}
-						if (minSectionDistSq(minChunkDistSq, cyCenter, minSecY + yIdx) > radiusSq) {
-							continue;
-						}
-						final BlockPos found = findFirstInSection(
-								sections[yIdx], table, typePred, posPred, occupancy,
-								secMatchMask, cxCenter, cyCenter, czCenter, radiusSq
-						);
-						if (found != null) {
-							return Optional.of(found);
-						}
-					}
-				} else {
-					for (int yIdx = 0; yIdx < numSections; yIdx++) {
-						final long secMatchMask = col.secMaskFor(occupancy, yIdx) & queryMask;
-						if (secMatchMask == 0L) {
-							continue;
-						}
-						if (minSectionDistSq(minChunkDistSq, cyCenter, minSecY + yIdx) > radiusSq) {
-							continue;
-						}
-						final BlockPos found = findFirstInSection(
-								sections[yIdx], table, typePred, posPred, occupancy,
-								secMatchMask, cxCenter, cyCenter, czCenter, radiusSq
-						);
-						if (found != null) {
-							return Optional.of(found);
-						}
-					}
-				}
-			}
-		}
-		return Optional.empty();
+		tested |= available;
+		return available & matched;
 	}
 
-	public static Optional<BlockPos> findClosest(
-			PoiManager manager,
-			Predicate<Holder<PoiType>> typePred,
-			Predicate<BlockPos> posPred,
-			BlockPos center,
-			int radius,
-			PoiManager.Occupancy occupancy
-	) {
-		final PoiRecord rec = findClosestRecord(manager, typePred, posPred, center, radius, occupancy);
-		return rec != null ? Optional.of(rec.getPos()) : Optional.empty();
+	// Keep loading lazy, including direct getInChunk calls. getInSquare ignores Y.
+	public Stream<PoiRecord> inChunk(ChunkPos chunk) {
+		return Stream.of(chunk).flatMap(this::streamColumn);
 	}
 
-	public static Optional<Pair<Holder<PoiType>, BlockPos>> findClosestWithType(
-			PoiManager manager,
-			Predicate<Holder<PoiType>> typePred,
-			BlockPos center,
-			int radius,
-			PoiManager.Occupancy occupancy
-	) {
-		final PoiRecord rec = findClosestRecord(manager, typePred, null, center, radius, occupancy);
-		return rec != null ? Optional.of(Pair.of(rec.getPoiType(), rec.getPos())) : Optional.empty();
+	public Stream<PoiRecord> inSquare(BlockPos center, int radius) {
+		if (radius < 0 || matched == 0) return Stream.empty();
+		int x = center.getX(), z = center.getZ();
+		ChunkPos min = new ChunkPos((x - radius) >> 4, (z - radius) >> 4);
+		ChunkPos max = new ChunkPos((x + radius) >> 4, (z + radius) >> 4);
+		return ChunkPos.rangeClosed(min, max).flatMap(this::streamColumn).filter(record -> {
+			BlockPos pos = record.getPos();
+			return Math.abs(pos.getX() - x) <= radius && Math.abs(pos.getZ() - z) <= radius;
+		});
 	}
 
-	public static List<Pair<Holder<PoiType>, BlockPos>> findNClosestFirstWithType(
-			PoiManager manager,
-			Predicate<Holder<PoiType>> typePred,
-			Predicate<BlockPos> posPred,
-			BlockPos center,
-			int radius,
-			PoiManager.Occupancy occupancy,
-			int limit
-	) {
-		if (limit <= 0 || radius < 0) {
-			return Collections.emptyList();
-		}
-		if (limit == 1) {
-			final PoiRecord best = findClosestRecord(manager, typePred, posPred, center, radius, occupancy);
-			return best != null
-					? Collections.singletonList(Pair.of(best.getPoiType(), best.getPos()))
-					: Collections.emptyList();
-		}
+	private Stream<PoiRecord> streamColumn(ChunkPos chunk) {
+		PoiColumnMask col = storage.lithiumoxide$getOrLoadColumnMask(chunk.x(), chunk.z());
+		long mask = matchingTypes(col);
+		if (mask == 0) return Stream.empty();
 
-		final PoiManagerBitmaskAccess access = (PoiManagerBitmaskAccess) manager;
-		final PoiTypeBitmaskTable table = access.lithiumoxide$getTypeBitmaskTable();
-		final PoiTypeBitmaskTable.PredMaskEntry staticEntry = table.resolveStaticMask(typePred);
-		if (staticEntry != null && staticEntry.mask == 0L) {
-			return Collections.emptyList();
-		}
-
-		final long radiusSq = (long) radius * radius;
-		final int cxCenter = center.getX();
-		final int cyCenter = center.getY();
-		final int czCenter = center.getZ();
-		final int centerCx = cxCenter >> 4;
-		final int centerCz = czCenter >> 4;
-		final int minCx = (cxCenter - radius) >> 4;
-		final int maxCx = (cxCenter + radius) >> 4;
-		final int minCz = (czCenter - radius) >> 4;
-		final int maxCz = (czCenter + radius) >> 4;
-		final int ringMax = Math.max(
-				Math.max(centerCx - minCx, maxCx - centerCx),
-				Math.max(centerCz - minCz, maxCz - centerCz)
-		);
-		final int minSecY = access.lithiumoxide$getMinSectionY();
-
-		long dynTestedBits = 0L;
-		long dynMatchedBits = 0L;
-		ArrayList<PoiRecord> candidates = null;
-		long cutoffDistSq = radiusSq;
-
-		for (int ring = 0; ring <= ringMax; ring++) {
-			if (candidates != null && candidates.size() >= limit) {
-				final long nextRingDistSq = nextRingMinDistSq(cxCenter, czCenter, ring - 1);
-				if (nextRingDistSq > cutoffDistSq) {
-					break;
-				}
-			}
-
-			final int rMinCz = Math.max(minCz, centerCz - ring);
-			final int rMaxCz = Math.min(maxCz, centerCz + ring);
-			final int rMinCx = Math.max(minCx, centerCx - ring);
-			final int rMaxCx = Math.min(maxCx, centerCx + ring);
-
-			for (int cz = rMinCz; cz <= rMaxCz; cz++) {
-				final boolean zOnEdge = (cz == centerCz - ring) || (cz == centerCz + ring);
-				for (int cx = rMinCx; cx <= rMaxCx; cx++) {
-					if (ring > 0 && !zOnEdge && cx != centerCx - ring && cx != centerCx + ring) {
-						continue;
-					}
-					final long minChunkDistSq = minChunkDistSq(cxCenter, czCenter, cx, cz);
-					if (minChunkDistSq > cutoffDistSq) {
-						continue;
-					}
-					final PoiColumnMask col = access.lithiumoxide$getOrLoadColumnMask(cx, cz);
-					final long colMask = col.maskFor(occupancy);
-					if (colMask == 0L) {
-						continue;
-					}
-
-					final long queryMask;
-					if (staticEntry != null) {
-						queryMask = staticEntry.mask;
-					} else {
-						final long untested = colMask & ~dynTestedBits & ~PoiTypeBitmaskTable.OVERFLOW_BIT;
-						if (untested != 0L) {
-							long b = untested;
-							while (b != 0L) {
-								final int slot = Long.numberOfTrailingZeros(b);
-								final Holder<PoiType> holder = table.holderForSlot(slot);
-								if (holder != null && typePred.test(holder)) {
-									dynMatchedBits |= (1L << slot);
-								}
-								dynTestedBits |= (1L << slot);
-								b &= b - 1L;
-							}
-						}
-						queryMask = dynMatchedBits | (colMask & PoiTypeBitmaskTable.OVERFLOW_BIT);
-					}
-
-					if ((colMask & queryMask) == 0L) {
-						continue;
-					}
-
-					final PoiSection[] sections = col.sections;
-					final int numSections = sections.length;
-					if (col.useNonEmptyBitset) {
-						long secBits = col.nonEmptyBits;
-						while (secBits != 0L) {
-							final int yIdx = Long.numberOfTrailingZeros(secBits);
-							secBits &= secBits - 1L;
-							final long secMatchMask = col.secMaskFor(occupancy, yIdx) & queryMask;
-							if (secMatchMask == 0L) {
-								continue;
-							}
-							if (minSectionDistSq(minChunkDistSq, cyCenter, minSecY + yIdx) > cutoffDistSq) {
-								continue;
-							}
-							candidates = collectMatchingInSection(
-									sections[yIdx], table, typePred, posPred, occupancy,
-									secMatchMask, cxCenter, cyCenter, czCenter, cutoffDistSq, candidates
-							);
-						}
-					} else {
-						for (int yIdx = 0; yIdx < numSections; yIdx++) {
-							final long secMatchMask = col.secMaskFor(occupancy, yIdx) & queryMask;
-							if (secMatchMask == 0L) {
-								continue;
-							}
-							if (minSectionDistSq(minChunkDistSq, cyCenter, minSecY + yIdx) > cutoffDistSq) {
-								continue;
-							}
-							candidates = collectMatchingInSection(
-									sections[yIdx], table, typePred, posPred, occupancy,
-									secMatchMask, cxCenter, cyCenter, czCenter, cutoffDistSq, candidates
-							);
-						}
-					}
-				}
-			}
-
-			if (limit < Integer.MAX_VALUE && candidates != null && candidates.size() >= limit && ring < ringMax) {
-				cutoffDistSq = Math.min(radiusSq, kthSmallestDistSq(candidates, limit, cxCenter, cyCenter, czCenter));
-			}
-		}
-
-		if (candidates == null || candidates.isEmpty()) {
-			return Collections.emptyList();
-		}
-
-		sortRecordsL2ThenInSquare(candidates, cxCenter, cyCenter, czCenter);
-		final int outCount = Math.min(limit, candidates.size());
-		final ArrayList<Pair<Holder<PoiType>, BlockPos>> out = new ArrayList<>(outCount);
-		for (int i = 0; i < outCount; i++) {
-			final PoiRecord r = candidates.get(i);
-			out.add(Pair.of(r.getPoiType(), r.getPos()));
-		}
-		return out;
+		return IntStream.iterate(col.nextSection(0), i -> i < col.sections.length, i -> col.nextSection(i + 1))
+				.filter(i -> (col.masks[i] & mask) != 0)
+				.mapToObj(i -> col.sections[i])
+				.flatMap(section -> section.getRecords(holder -> matches(holder, mask), occupancy));
 	}
 
-	public static long getCountInRange(
-			PoiManager manager,
-			Predicate<Holder<PoiType>> typePred,
-			BlockPos center,
-			int radius,
-			PoiManager.Occupancy occupancy
-	) {
-		if (radius < 0) {
-			return 0L;
-		}
-		final PoiManagerBitmaskAccess access = (PoiManagerBitmaskAccess) manager;
-		final PoiTypeBitmaskTable table = access.lithiumoxide$getTypeBitmaskTable();
-		final PoiTypeBitmaskTable.PredMaskEntry staticEntry = table.resolveStaticMask(typePred);
-		if (staticEntry != null && staticEntry.mask == 0L) {
-			return 0L;
-		}
-
-		final long radiusSq = (long) radius * radius;
-		final int cxCenter = center.getX();
-		final int cyCenter = center.getY();
-		final int czCenter = center.getZ();
-		final int minCx = (cxCenter - radius) >> 4;
-		final int maxCx = (cxCenter + radius) >> 4;
-		final int minCz = (czCenter - radius) >> 4;
-		final int maxCz = (czCenter + radius) >> 4;
-		final int minSecY = access.lithiumoxide$getMinSectionY();
-
-		long dynTestedBits = 0L;
-		long dynMatchedBits = 0L;
-		long total = 0L;
-
-		for (int cz = minCz; cz <= maxCz; cz++) {
-			for (int cx = minCx; cx <= maxCx; cx++) {
-				final long minChunkDistSq = minChunkDistSq(cxCenter, czCenter, cx, cz);
-				if (minChunkDistSq > radiusSq) {
-					continue;
-				}
-				final PoiColumnMask col = access.lithiumoxide$getOrLoadColumnMask(cx, cz);
-				final long colMask = col.maskFor(occupancy);
-				if (colMask == 0L) {
-					continue;
-				}
-
-				final long queryMask;
-				if (staticEntry != null) {
-					queryMask = staticEntry.mask;
-				} else {
-					final long untested = colMask & ~dynTestedBits & ~PoiTypeBitmaskTable.OVERFLOW_BIT;
-					if (untested != 0L) {
-						long b = untested;
-						while (b != 0L) {
-							final int slot = Long.numberOfTrailingZeros(b);
-							final Holder<PoiType> holder = table.holderForSlot(slot);
-							if (holder != null && typePred.test(holder)) {
-								dynMatchedBits |= (1L << slot);
-							}
-							dynTestedBits |= (1L << slot);
-							b &= b - 1L;
-						}
-					}
-					queryMask = dynMatchedBits | (colMask & PoiTypeBitmaskTable.OVERFLOW_BIT);
-				}
-
-				if ((colMask & queryMask) == 0L) {
-					continue;
-				}
-
-				final PoiSection[] sections = col.sections;
-				final int numSections = sections.length;
-				if (col.useNonEmptyBitset) {
-					long secBits = col.nonEmptyBits;
-					while (secBits != 0L) {
-						final int yIdx = Long.numberOfTrailingZeros(secBits);
-						secBits &= secBits - 1L;
-						final long secMatchMask = col.secMaskFor(occupancy, yIdx) & queryMask;
-						if (secMatchMask == 0L) {
-							continue;
-						}
-						if (minSectionDistSq(minChunkDistSq, cyCenter, minSecY + yIdx) > radiusSq) {
-							continue;
-						}
-						total += countMatchingInSection(
-								sections[yIdx], table, typePred, occupancy,
-								secMatchMask, cxCenter, cyCenter, czCenter, radiusSq
-						);
-					}
-				} else {
-					for (int yIdx = 0; yIdx < numSections; yIdx++) {
-						final long secMatchMask = col.secMaskFor(occupancy, yIdx) & queryMask;
-						if (secMatchMask == 0L) {
-							continue;
-						}
-						if (minSectionDistSq(minChunkDistSq, cyCenter, minSecY + yIdx) > radiusSq) {
-							continue;
-						}
-						total += countMatchingInSection(
-								sections[yIdx], table, typePred, occupancy,
-								secMatchMask, cxCenter, cyCenter, czCenter, radiusSq
-						);
-					}
-				}
-			}
-		}
-		return total;
+	private boolean matches(Holder<PoiType> holder, long mask) {
+		long bit = table.bitMaskFor(holder);
+		return (mask & bit) != 0 && (bit != PoiTypeBitmaskTable.OVERFLOW_BIT || type.test(holder));
 	}
 
-	public static Optional<BlockPos> getRandom(
-			PoiManager manager,
-			Predicate<Holder<PoiType>> typePred,
-			Predicate<BlockPos> posPred,
-			PoiManager.Occupancy occupancy,
-			BlockPos center,
-			int radius,
-			RandomSource random
-	) {
-		if (radius < 0) {
-			return Optional.empty();
-		}
-		final PoiManagerBitmaskAccess access = (PoiManagerBitmaskAccess) manager;
-		final PoiTypeBitmaskTable table = access.lithiumoxide$getTypeBitmaskTable();
-		final PoiTypeBitmaskTable.PredMaskEntry staticEntry = table.resolveStaticMask(typePred);
-		if (staticEntry != null && staticEntry.mask == 0L) {
-			return Optional.empty();
-		}
-
-		final long radiusSq = (long) radius * radius;
-		final int cxCenter = center.getX();
-		final int cyCenter = center.getY();
-		final int czCenter = center.getZ();
-		final int minCx = (cxCenter - radius) >> 4;
-		final int maxCx = (cxCenter + radius) >> 4;
-		final int minCz = (czCenter - radius) >> 4;
-		final int maxCz = (czCenter + radius) >> 4;
-		final int minSecY = access.lithiumoxide$getMinSectionY();
-
-		long dynTestedBits = 0L;
-		long dynMatchedBits = 0L;
-		ArrayList<PoiRecord> list = null;
-
-		for (int cz = minCz; cz <= maxCz; cz++) {
-			for (int cx = minCx; cx <= maxCx; cx++) {
-				final long minChunkDistSq = minChunkDistSq(cxCenter, czCenter, cx, cz);
-				if (minChunkDistSq > radiusSq) {
-					continue;
-				}
-				final PoiColumnMask col = access.lithiumoxide$getOrLoadColumnMask(cx, cz);
-				final long colMask = col.maskFor(occupancy);
-				if (colMask == 0L) {
-					continue;
-				}
-
-				final long queryMask;
-				if (staticEntry != null) {
-					queryMask = staticEntry.mask;
-				} else {
-					final long untested = colMask & ~dynTestedBits & ~PoiTypeBitmaskTable.OVERFLOW_BIT;
-					if (untested != 0L) {
-						long b = untested;
-						while (b != 0L) {
-							final int slot = Long.numberOfTrailingZeros(b);
-							final Holder<PoiType> holder = table.holderForSlot(slot);
-							if (holder != null && typePred.test(holder)) {
-								dynMatchedBits |= (1L << slot);
-							}
-							dynTestedBits |= (1L << slot);
-							b &= b - 1L;
-						}
-					}
-					queryMask = dynMatchedBits | (colMask & PoiTypeBitmaskTable.OVERFLOW_BIT);
-				}
-
-				if ((colMask & queryMask) == 0L) {
-					continue;
-				}
-
-				final PoiSection[] sections = col.sections;
-				final int numSections = sections.length;
-				if (col.useNonEmptyBitset) {
-					long secBits = col.nonEmptyBits;
-					while (secBits != 0L) {
-						final int yIdx = Long.numberOfTrailingZeros(secBits);
-						secBits &= secBits - 1L;
-						final long secMatchMask = col.secMaskFor(occupancy, yIdx) & queryMask;
-						if (secMatchMask == 0L) {
-							continue;
-						}
-						if (minSectionDistSq(minChunkDistSq, cyCenter, minSecY + yIdx) > radiusSq) {
-							continue;
-						}
-						list = collectMatchingInSection(
-								sections[yIdx], table, typePred, null, occupancy,
-								secMatchMask, cxCenter, cyCenter, czCenter, radiusSq, list
-						);
-					}
-				} else {
-					for (int yIdx = 0; yIdx < numSections; yIdx++) {
-						final long secMatchMask = col.secMaskFor(occupancy, yIdx) & queryMask;
-						if (secMatchMask == 0L) {
-							continue;
-						}
-						if (minSectionDistSq(minChunkDistSq, cyCenter, minSecY + yIdx) > radiusSq) {
-							continue;
-						}
-						list = collectMatchingInSection(
-								sections[yIdx], table, typePred, null, occupancy,
-								secMatchMask, cxCenter, cyCenter, czCenter, radiusSq, list
-						);
-					}
-				}
-			}
-		}
-
-		if (list == null || list.isEmpty()) {
-			return Optional.empty();
-		}
-		for (int i = list.size() - 1; i >= 0; i--) {
-			final int pick = random.nextInt(i + 1);
-			final PoiRecord swapped = list.set(pick, list.get(i));
-			list.set(i, swapped);
-			final BlockPos pos = swapped.getPos();
-			if (posPred.test(pos)) {
-				return Optional.of(pos);
-			}
-		}
-		return Optional.empty();
-	}
-
-	/**
-	 * Single-section direct claim used by {@code AcquirePoiBitmaskMixin}: matches vanilla's
-	 * {@code getType(target).ifPresent(_ -> take(poiType, (t, p) -> p.equals(target), target, 1))}.
-	 */
-	public static boolean takeAtIfPresent(PoiManager manager, Predicate<Holder<PoiType>> poiType, BlockPos target) {
-		final PoiRecord record = ((PoiManagerBitmaskAccess) manager).lithiumoxide$getPoiRecord(target);
-		if (record == null) {
-			return false;
-		}
-		if (record.hasSpace() && poiType.test(record.getPoiType())) {
-			((PoiRecordBitmaskAccess) record).lithiumoxide$acquireTicketDirect();
-		}
-		return true;
-	}
-
-	/**
-	 * Direct single-closest POI search (zero list allocation).
-	 */
-	private static PoiRecord findClosestRecord(
-			PoiManager manager,
-			Predicate<Holder<PoiType>> typePred,
-			Predicate<BlockPos> posPred,
-			BlockPos center,
-			int radius,
-			PoiManager.Occupancy occupancy
-	) {
-		if (radius < 0) {
-			return null;
-		}
-		final PoiManagerBitmaskAccess access = (PoiManagerBitmaskAccess) manager;
-		final PoiTypeBitmaskTable table = access.lithiumoxide$getTypeBitmaskTable();
-		final PoiTypeBitmaskTable.PredMaskEntry staticEntry = table.resolveStaticMask(typePred);
-		if (staticEntry != null && staticEntry.mask == 0L) {
-			return null;
-		}
-
-		final long radiusSq = (long) radius * radius;
-		final int cxCenter = center.getX();
-		final int cyCenter = center.getY();
-		final int czCenter = center.getZ();
-		final int centerCx = cxCenter >> 4;
-		final int centerCz = czCenter >> 4;
-		final int minCx = (cxCenter - radius) >> 4;
-		final int maxCx = (cxCenter + radius) >> 4;
-		final int minCz = (czCenter - radius) >> 4;
-		final int maxCz = (czCenter + radius) >> 4;
-		final int ringMax = Math.max(
-				Math.max(centerCx - minCx, maxCx - centerCx),
-				Math.max(centerCz - minCz, maxCz - centerCz)
-		);
-		final int minSecY = access.lithiumoxide$getMinSectionY();
-
-		long dynTestedBits = 0L;
-		long dynMatchedBits = 0L;
-		PoiRecord bestRecord = null;
-		long bestDistSq = radiusSq;
-
-		for (int ring = 0; ring <= ringMax; ring++) {
-			if (bestRecord != null) {
-				final long nextRingDistSq = nextRingMinDistSq(cxCenter, czCenter, ring - 1);
-				if (nextRingDistSq > bestDistSq) {
-					break;
-				}
-			}
-
-			final int rMinCz = Math.max(minCz, centerCz - ring);
-			final int rMaxCz = Math.min(maxCz, centerCz + ring);
-			final int rMinCx = Math.max(minCx, centerCx - ring);
-			final int rMaxCx = Math.min(maxCx, centerCx + ring);
-
-			for (int cz = rMinCz; cz <= rMaxCz; cz++) {
-				final boolean zOnEdge = (cz == centerCz - ring) || (cz == centerCz + ring);
-				for (int cx = rMinCx; cx <= rMaxCx; cx++) {
-					if (ring > 0 && !zOnEdge && cx != centerCx - ring && cx != centerCx + ring) {
-						continue;
-					}
-					final long minChunkDistSq = minChunkDistSq(cxCenter, czCenter, cx, cz);
-					if (minChunkDistSq > bestDistSq) {
-						continue;
-					}
-					final PoiColumnMask col = access.lithiumoxide$getOrLoadColumnMask(cx, cz);
-					final long colMask = col.maskFor(occupancy);
-					if (colMask == 0L) {
-						continue;
-					}
-
-					final long queryMask;
-					if (staticEntry != null) {
-						queryMask = staticEntry.mask;
-					} else {
-						final long untested = colMask & ~dynTestedBits & ~PoiTypeBitmaskTable.OVERFLOW_BIT;
-						if (untested != 0L) {
-							long b = untested;
-							while (b != 0L) {
-								final int slot = Long.numberOfTrailingZeros(b);
-								final Holder<PoiType> holder = table.holderForSlot(slot);
-								if (holder != null && typePred.test(holder)) {
-									dynMatchedBits |= (1L << slot);
-								}
-								dynTestedBits |= (1L << slot);
-								b &= b - 1L;
-							}
-						}
-						queryMask = dynMatchedBits | (colMask & PoiTypeBitmaskTable.OVERFLOW_BIT);
-					}
-
-					if ((colMask & queryMask) == 0L) {
-						continue;
-					}
-
-					final PoiSection[] sections = col.sections;
-					final int numSections = sections.length;
-					if (col.useNonEmptyBitset) {
-						long secBits = col.nonEmptyBits;
-						while (secBits != 0L) {
-							final int yIdx = Long.numberOfTrailingZeros(secBits);
-							secBits &= secBits - 1L;
-							final long secMatchMask = col.secMaskFor(occupancy, yIdx) & queryMask;
-							if (secMatchMask == 0L) {
-								continue;
-							}
-							if (minSectionDistSq(minChunkDistSq, cyCenter, minSecY + yIdx) > bestDistSq) {
-								continue;
-							}
-							final PoiRecord candidate = findClosestInSection(
-									sections[yIdx], table, typePred, posPred, occupancy,
-									secMatchMask, cxCenter, cyCenter, czCenter, bestRecord, bestDistSq
-							);
-							if (candidate != null && candidate != bestRecord) {
-								bestRecord = candidate;
-								bestDistSq = distSq(cxCenter, cyCenter, czCenter, candidate.getPos());
-							}
-						}
-					} else {
-						for (int yIdx = 0; yIdx < numSections; yIdx++) {
-							final long secMatchMask = col.secMaskFor(occupancy, yIdx) & queryMask;
-							if (secMatchMask == 0L) {
-								continue;
-							}
-							if (minSectionDistSq(minChunkDistSq, cyCenter, minSecY + yIdx) > bestDistSq) {
-								continue;
-							}
-							final PoiRecord candidate = findClosestInSection(
-									sections[yIdx], table, typePred, posPred, occupancy,
-									secMatchMask, cxCenter, cyCenter, czCenter, bestRecord, bestDistSq
-							);
-							if (candidate != null && candidate != bestRecord) {
-								bestRecord = candidate;
-								bestDistSq = distSq(cxCenter, cyCenter, czCenter, candidate.getPos());
-							}
-						}
-					}
-				}
-			}
-		}
-		return bestRecord;
-	}
-
-	/** Record callback shared by every section scan. Returning {@code true} stops the scan. */
+	/** Terminal operations share the same masks and avoid building streams per section. */
 	private interface RecordSink {
-		boolean accept(PoiRecord record, long distSq);
+		boolean accept(PoiRecord record, long distance);
 	}
 
-	/**
-	 * Walks the records of one {@link PoiSection} in the exact vanilla order (single-type fast path,
-	 * otherwise the per-type insertion order) and hands each occupancy-matching record to
-	 * {@code sink}.
-	 */
-	private static void visitSectionRecords(
-			PoiSection section,
-			PoiTypeBitmaskTable table,
-			Predicate<Holder<PoiType>> typePred,
-			PoiManager.Occupancy occupancy,
-			long secMatchMask,
-			int cxCenter,
-			int cyCenter,
-			int czCenter,
-			RecordSink sink
-	) {
-		final PoiSectionBitmaskAccess sec = (PoiSectionBitmaskAccess) section;
-		if (table.isExactSingleBit(secMatchMask)) {
-			final Holder<PoiType> single = table.holderForSlot(Long.numberOfTrailingZeros(secMatchMask));
-			if (single == null) {
-				return;
-			}
-			visitRecords(sec.lithiumoxide$getRecordsByType(single), occupancy, cxCenter, cyCenter, czCenter, sink);
-			return;
-		}
-		for (Map.Entry<Holder<PoiType>, Set<PoiRecord>> e : sec.lithiumoxide$getByTypeMap().entrySet()) {
-			final int slot = table.slotOf(e.getKey());
-			if ((secMatchMask & (1L << slot)) == 0L) {
-				continue;
-			}
-			if (slot == PoiTypeBitmaskTable.OVERFLOW_BIT_INDEX && !typePred.test(e.getKey())) {
-				continue;
-			}
-			if (visitRecords(e.getValue(), occupancy, cxCenter, cyCenter, czCenter, sink)) {
-				return;
+	private void scan(BlockPos center, int radius, RecordSink sink) {
+		if (radius < 0 || matched == 0) return;
+		int x = center.getX(), z = center.getZ();
+		long radiusSq = (long) radius * radius;
+		for (int cz = (z - radius) >> 4; cz <= (z + radius) >> 4; cz++) {
+			for (int cx = (x - radius) >> 4; cx <= (x + radius) >> 4; cx++) {
+				if (scanColumn(cx, cz, center, radiusSq, sink)) return;
 			}
 		}
 	}
 
-	/** @return {@code true} when the sink asked to stop */
-	private static boolean visitRecords(
-			Set<PoiRecord> records,
-			PoiManager.Occupancy occupancy,
-			int cxCenter,
-			int cyCenter,
-			int czCenter,
-			RecordSink sink
-	) {
-		if (records == null || records.isEmpty()) {
-			return false;
-		}
-		for (PoiRecord r : records) {
-			if (matchesOccupancy(r, occupancy) && sink.accept(r, distSq(cxCenter, cyCenter, czCenter, r.getPos()))) {
-				return true;
+	private boolean scanColumn(int cx, int cz, BlockPos center, long cutoff, RecordSink sink) {
+		long horizontal = minChunkDistSq(center.getX(), center.getZ(), cx, cz);
+		if (horizontal > cutoff) return false;
+		PoiColumnMask col = storage.lithiumoxide$getOrLoadColumnMask(cx, cz);
+		long mask = matchingTypes(col);
+		if (mask == 0) return false;
+
+		int minY = storage.lithiumoxide$getMinSectionY();
+		for (int i = col.nextSection(0); i < col.sections.length; i = col.nextSection(i + 1)) {
+			long sectionMask = col.masks[i] & mask;
+			if (sectionMask == 0 || minSectionDistSq(horizontal, center.getY(), minY + i) > cutoff) continue;
+
+			var byType = ((PoiSectionBitmaskAccess) col.sections[i]).lithiumoxide$getByTypeMap();
+			if (sectionMask > 0 && Long.bitCount(sectionMask) == 1) {
+				var holder = table.holderForSlot(Long.numberOfTrailingZeros(sectionMask));
+				if (visitRecords(byType.get(holder), center, cutoff, sink)) return true;
+			} else {
+				for (var entry : byType.entrySet()) {
+					if (matches(entry.getKey(), sectionMask)
+							&& visitRecords(entry.getValue(), center, cutoff, sink)) return true;
+				}
 			}
 		}
 		return false;
 	}
 
-	private static BlockPos findFirstInSection(
-			PoiSection section,
-			PoiTypeBitmaskTable table,
-			Predicate<Holder<PoiType>> typePred,
-			Predicate<BlockPos> posPred,
-			PoiManager.Occupancy occupancy,
-			long secMatchMask,
-			int cxCenter,
-			int cyCenter,
-			int czCenter,
-			long radiusSq
-	) {
-		final BlockPos[] found = new BlockPos[1];
-		visitSectionRecords(section, table, typePred, occupancy, secMatchMask, cxCenter, cyCenter, czCenter,
-				(record, dSq) -> {
-					if (dSq > radiusSq) {
-						return false;
-					}
-					final BlockPos pos = record.getPos();
-					if (posPred != null && !posPred.test(pos)) {
-						return false;
-					}
-					found[0] = pos;
-					return true;
-				});
-		return found[0];
+	private boolean visitRecords(Set<PoiRecord> records, BlockPos center, long cutoff, RecordSink sink) {
+		if (records == null) return false;
+		for (PoiRecord record : records) {
+			if (!matchesOccupancy(record, occupancy)) continue;
+			long distance = distSq(center.getX(), center.getY(), center.getZ(), record.getPos());
+			if (distance <= cutoff && sink.accept(record, distance)) return true;
+		}
+		return false;
 	}
 
-	private static PoiRecord findClosestInSection(
-			PoiSection section,
-			PoiTypeBitmaskTable table,
-			Predicate<Holder<PoiType>> typePred,
-			Predicate<BlockPos> posPred,
-			PoiManager.Occupancy occupancy,
-			long secMatchMask,
-			int cxCenter,
-			int cyCenter,
-			int czCenter,
-			PoiRecord bestRecord,
-			long bestDistSq
-	) {
-		final PoiRecord[] best = {bestRecord};
-		final long[] bestDist = {bestDistSq};
-		visitSectionRecords(section, table, typePred, occupancy, secMatchMask, cxCenter, cyCenter, czCenter,
-				(record, dSq) -> {
-					if (dSq > bestDist[0]) {
-						return false;
-					}
-					final BlockPos pos = record.getPos();
-					if (posPred != null && !posPred.test(pos)) {
-						return false;
-					}
-					if (best[0] == null || dSq < bestDist[0]
-							|| (dSq == bestDist[0] && compareSectionOrder(pos, best[0].getPos()) < 0)) {
-						best[0] = record;
-						bestDist[0] = dSq;
-					}
-					return false;
-				});
-		return best[0];
+	public Optional<BlockPos> find(Predicate<BlockPos> filter, BlockPos center, int radius) {
+		BlockPos[] result = new BlockPos[1];
+		scan(center, radius, (record, distance) -> {
+			if (!filter.test(record.getPos())) return false;
+			result[0] = record.getPos();
+			return true;
+		});
+		return Optional.ofNullable(result[0]);
 	}
 
-	@SuppressWarnings("unchecked")
-	private static ArrayList<PoiRecord> collectMatchingInSection(
-			PoiSection section,
-			PoiTypeBitmaskTable table,
-			Predicate<Holder<PoiType>> typePred,
-			Predicate<BlockPos> posPred,
-			PoiManager.Occupancy occupancy,
-			long secMatchMask,
-			int cxCenter,
-			int cyCenter,
-			int czCenter,
-			long maxDistSq,
-			ArrayList<PoiRecord> out
-	) {
-		final ArrayList<PoiRecord>[] holder = new ArrayList[] {out};
-		visitSectionRecords(section, table, typePred, occupancy, secMatchMask, cxCenter, cyCenter, czCenter,
-				(record, dSq) -> {
-					if (dSq > maxDistSq) {
-						return false;
-					}
-					if (posPred != null && !posPred.test(record.getPos())) {
-						return false;
-					}
-					if (holder[0] == null) {
-						holder[0] = new ArrayList<>(8);
-					}
-					holder[0].add(record);
-					return false;
-				});
-		return holder[0];
+	public long count(BlockPos center, int radius) {
+		long[] total = {0};
+		scan(center, radius, (record, distance) -> {
+			total[0]++;
+			return false;
+		});
+		return total[0];
 	}
 
-	private static long countMatchingInSection(
-			PoiSection section,
-			PoiTypeBitmaskTable table,
-			Predicate<Holder<PoiType>> typePred,
-			PoiManager.Occupancy occupancy,
-			long secMatchMask,
-			int cxCenter,
-			int cyCenter,
-			int czCenter,
-			long radiusSq
+	public Optional<BlockPos> random(Predicate<BlockPos> filter, BlockPos center, int radius, RandomSource random) {
+		ArrayList<PoiRecord> list = new ArrayList<>();
+		scan(center, radius, (record, distance) -> {
+			list.add(record);
+			return false;
+		});
+		for (int i = list.size() - 1; i >= 0; i--) {
+			int pick = random.nextInt(i + 1);
+			PoiRecord swapped = list.set(pick, list.get(i));
+			list.set(i, swapped);
+			if (filter.test(swapped.getPos())) return Optional.of(swapped.getPos());
+		}
+		return Optional.empty();
+	}
+
+	// Both nearest queries visit the same rings. Only their cutoff and result storage differ.
+	private abstract static class Nearest implements RecordSink {
+		long cutoff;
+
+		void finishRing() {}
+	}
+
+	private void scanRings(BlockPos center, int radius, Nearest result) {
+		if (radius < 0 || matched == 0) return;
+		int x = center.getX(), z = center.getZ();
+		int originX = x >> 4, originZ = z >> 4;
+		int minX = (x - radius) >> 4, maxX = (x + radius) >> 4;
+		int minZ = (z - radius) >> 4, maxZ = (z + radius) >> 4;
+		int lastRing = Math.max(Math.max(originX - minX, maxX - originX), Math.max(originZ - minZ, maxZ - originZ));
+		result.cutoff = (long) radius * radius;
+		for (int ring = 0; ring <= lastRing; ring++) {
+			for (int cz = Math.max(minZ, originZ - ring); cz <= Math.min(maxZ, originZ + ring); cz++) {
+				for (int cx = Math.max(minX, originX - ring); cx <= Math.min(maxX, originX + ring); cx++) {
+					if (Math.abs(cz - originZ) != ring && Math.abs(cx - originX) != ring) continue;
+					scanColumn(cx, cz, center, result.cutoff, result);
+				}
+			}
+			if (ring == lastRing) break;
+			result.finishRing();
+			if (nextRingMinDistSq(x, z, ring) > result.cutoff) break;
+		}
+	}
+
+	public Optional<PoiRecord> closest(Predicate<BlockPos> filter, BlockPos center, int radius) {
+		var result = new Nearest() {
+			PoiRecord best;
+
+			@Override
+			public boolean accept(PoiRecord record, long distance) {
+				BlockPos pos = record.getPos();
+				if (distance > cutoff || (filter != null && !filter.test(pos))) return false;
+				if (best == null || distance < cutoff || compareSectionOrder(pos, best.getPos()) < 0) {
+					best = record;
+					cutoff = distance;
+				}
+				return false;
+			}
+		};
+		scanRings(center, radius, result);
+		return Optional.ofNullable(result.best);
+	}
+
+	public List<Pair<Holder<PoiType>, BlockPos>> closestFirst(
+			Predicate<BlockPos> filter, BlockPos center, int radius, int limit
 	) {
-		final long[] count = {0L};
-		visitSectionRecords(section, table, typePred, occupancy, secMatchMask, cxCenter, cyCenter, czCenter,
-				(record, dSq) -> {
-					if (dSq <= radiusSq) {
-						count[0]++;
-					}
-					return false;
-				});
-		return count[0];
+		if (limit <= 0 || radius < 0) return List.of();
+		ArrayList<PoiRecord> candidates = new ArrayList<>();
+		int x = center.getX(), y = center.getY(), z = center.getZ();
+		scanRings(center, radius, new Nearest() {
+			@Override
+			public boolean accept(PoiRecord record, long distance) {
+				if (filter == null || filter.test(record.getPos())) candidates.add(record);
+				return false;
+			}
+
+			@Override
+			void finishRing() {
+				if (candidates.size() < limit) return;
+				sortRecordsL2ThenInSquare(candidates, x, y, z);
+				if (candidates.size() > limit) candidates.subList(limit, candidates.size()).clear();
+				cutoff = distSq(x, y, z, candidates.getLast().getPos());
+			}
+		});
+		if (candidates.isEmpty()) return List.of();
+		sortRecordsL2ThenInSquare(candidates, x, y, z);
+		int count = Math.min(limit, candidates.size());
+		var result = new ArrayList<Pair<Holder<PoiType>, BlockPos>>(count);
+		for (int i = 0; i < count; i++) {
+			PoiRecord record = candidates.get(i);
+			result.add(Pair.of(record.getPoiType(), record.getPos()));
+		}
+		return result;
+	}
+
+	/** Only publish a HOME or JOB_SITE memory after the target actually granted a ticket. */
+	public static boolean takeAtIfPresent(PoiManager manager, Predicate<Holder<PoiType>> poiType, BlockPos target) {
+		var section = manager.getOrLoad(SectionPos.asLong(target)).orElse(null);
+		if (section == null) return false;
+		PoiRecord record = section.getPoiRecord(target).orElse(null);
+		return record != null && poiType.test(record.getPoiType()) && record.acquireTicket();
 	}
 
 	private static boolean matchesOccupancy(PoiRecord r, PoiManager.Occupancy occupancy) {
@@ -890,11 +262,6 @@ public final class PoiBitmaskSearch {
 			case IS_OCCUPIED -> r.isOccupied();
 			case ANY -> true;
 		};
-	}
-
-	private static long kthSmallestDistSq(ArrayList<PoiRecord> list, int k, int cx, int cy, int cz) {
-		sortRecordsL2ThenInSquare(list, cx, cy, cz);
-		return distSq(cx, cy, cz, list.get(k - 1).getPos());
 	}
 
 	private static void sortRecordsL2ThenInSquare(ArrayList<PoiRecord> list, int cx, int cy, int cz) {

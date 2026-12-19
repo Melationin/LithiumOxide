@@ -33,15 +33,10 @@ public final class SoaLivingEntityCollector implements AbortableIterationConsume
 	private double bbMaxZ;
 	private LivingEntity excluded;
 	private ArrayList<LivingEntity> out;
-	private boolean collectSummary;
-	public byte summary;
 
 	private final AbortableIterationConsumer<LivingEntity> fallbackConsumer = mob -> {
 		if (mob != this.excluded && mob.isAlive()) {
 			this.out.add(mob);
-			if (this.collectSummary) {
-				this.summary |= VillagerSensorFlags.summaryFlagForEntity(mob);
-			}
 		}
 		return Continuation.CONTINUE;
 	};
@@ -50,8 +45,7 @@ public final class SoaLivingEntityCollector implements AbortableIterationConsume
 			ServerLevel level,
 			AABB bb,
 			LivingEntity excluded,
-			ArrayList<LivingEntity> out,
-			boolean collectSummary
+			ArrayList<LivingEntity> out
 	) {
 		this.level = level;
 		this.bb = bb;
@@ -63,8 +57,6 @@ public final class SoaLivingEntityCollector implements AbortableIterationConsume
 		this.bbMaxZ = bb.maxZ;
 		this.excluded = excluded;
 		this.out = out;
-		this.collectSummary = collectSummary;
-		this.summary = 0;
 	}
 
 	public void resetRefs() {
@@ -101,70 +93,32 @@ public final class SoaLivingEntityCollector implements AbortableIterationConsume
 				final double bMaxZ = this.bbMaxZ;
 				final LivingEntity self = this.excluded;
 				final ArrayList<LivingEntity> outList = this.out;
-				final boolean sumEnabled = this.collectSummary;
 
 				if (livingCount == size) {
-					if (sumEnabled) {
-						byte sum = this.summary;
-						for (int j = 0; j < size; j++) {
-							if (minXs[j] < bMaxX && maxXs[j] > bMinX
-									&& minYs[j] < bMaxY && maxYs[j] > bMinY
-									&& minZs[j] < bMaxZ && maxZs[j] > bMinZ) {
-								final LivingEntity mob = (LivingEntity) entities[j];
-								if (mob != self && mob.isAlive()) {
-									outList.add(mob);
-									sum |= VillagerSensorFlags.summaryFlagForEntity(mob);
-								}
-							}
-						}
-						this.summary = sum;
-					} else {
-						for (int j = 0; j < size; j++) {
-							if (minXs[j] < bMaxX && maxXs[j] > bMinX
-									&& minYs[j] < bMaxY && maxYs[j] > bMinY
-									&& minZs[j] < bMaxZ && maxZs[j] > bMinZ) {
-								final LivingEntity mob = (LivingEntity) entities[j];
-								if (mob != self && mob.isAlive()) {
-									outList.add(mob);
-								}
+					for (int j = 0; j < size; j++) {
+						if (minXs[j] < bMaxX && maxXs[j] > bMinX
+								&& minYs[j] < bMaxY && maxYs[j] > bMinY
+								&& minZs[j] < bMaxZ && maxZs[j] > bMinZ) {
+							final LivingEntity mob = (LivingEntity) entities[j];
+							if (mob != self && mob.isAlive()) {
+								outList.add(mob);
 							}
 						}
 					}
 				} else {
 					final long[] words = soa.livingBits;
 					final int wordCount = (size + 63) >>> 6;
-					if (sumEnabled) {
-						byte sum = this.summary;
-						for (int w = 0; w < wordCount; w++) {
-							long word = words[w];
-							while (word != 0L) {
-								final int j = (w << 6) + Long.numberOfTrailingZeros(word);
-								word &= word - 1L;
-								if (minXs[j] < bMaxX && maxXs[j] > bMinX
-										&& minYs[j] < bMaxY && maxYs[j] > bMinY
-										&& minZs[j] < bMaxZ && maxZs[j] > bMinZ) {
-									final LivingEntity mob = (LivingEntity) entities[j];
-									if (mob != self && mob.isAlive()) {
-										outList.add(mob);
-										sum |= VillagerSensorFlags.summaryFlagForEntity(mob);
-									}
-								}
-							}
-						}
-						this.summary = sum;
-					} else {
-						for (int w = 0; w < wordCount; w++) {
-							long word = words[w];
-							while (word != 0L) {
-								final int j = (w << 6) + Long.numberOfTrailingZeros(word);
-								word &= word - 1L;
-								if (minXs[j] < bMaxX && maxXs[j] > bMinX
-										&& minYs[j] < bMaxY && maxYs[j] > bMinY
-										&& minZs[j] < bMaxZ && maxZs[j] > bMinZ) {
-									final LivingEntity mob = (LivingEntity) entities[j];
-									if (mob != self && mob.isAlive()) {
-										outList.add(mob);
-									}
+					for (int w = 0; w < wordCount; w++) {
+						long word = words[w];
+						while (word != 0L) {
+							final int j = (w << 6) + Long.numberOfTrailingZeros(word);
+							word &= word - 1L;
+							if (minXs[j] < bMaxX && maxXs[j] > bMinX
+									&& minYs[j] < bMaxY && maxYs[j] > bMinY
+									&& minZs[j] < bMaxZ && maxZs[j] > bMinZ) {
+								final LivingEntity mob = (LivingEntity) entities[j];
+								if (mob != self && mob.isAlive()) {
+									outList.add(mob);
 								}
 							}
 						}

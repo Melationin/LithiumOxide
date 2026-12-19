@@ -2,7 +2,6 @@ package com.lithiumoxide.mixin.ai;
 
 import com.lithiumoxide.ai.BehaviorEntryConditionAccess;
 import com.lithiumoxide.ai.BrainMemoryTrackerAccess;
-import com.lithiumoxide.ai.BrainTaskCompiler;
 import com.lithiumoxide.ai.GateBehaviorFastAccess;
 import com.lithiumoxide.ai.MemoryRequirementMask;
 import com.lithiumoxide.ai.ShufflingListEntryMaskAccess;
@@ -29,8 +28,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -65,20 +62,12 @@ public abstract class GateBehaviorEntryConditionMixin<E extends LivingEntity>
 		throw new AssertionError();
 	}
 
-	@Shadow
-	public abstract void doStop(ServerLevel level, E body, long timestamp);
-
+	// Only TRY_ALL with multiple running children needs a list.
 	@Unique
 	private BehaviorControl<? super E> lithiumoxide$runningSingle;
 
 	@Unique
-	private byte lithiumoxide$runningSingleKind;
-
-	@Unique
 	private ArrayList<BehaviorControl<? super E>> lithiumoxide$runningExtra;
-
-	@Unique
-	private byte[] lithiumoxide$runningExtraKinds;
 
 	@Unique
 	private boolean lithiumoxide$fallbackScan;
@@ -107,20 +96,15 @@ public abstract class GateBehaviorEntryConditionMixin<E extends LivingEntity>
 
 	@WrapMethod(method = "hasRequiredMemories(Lnet/minecraft/world/entity/LivingEntity;)Z")
 	private boolean lithiumoxide$wrapHasRequiredMemories(E body, Operation<Boolean> original) {
-		final MemoryRequirementMask mask = lithiumoxide$requirementMask();
-		if (mask == null) {
+		if (!this.lithiumoxide$maskBuilt) {
+			this.lithiumoxide$mask = MemoryRequirementMask.build(this.entryCondition);
+			this.lithiumoxide$maskBuilt = true;
+		}
+		final var mask = this.lithiumoxide$mask;
+		if (mask == null || !(body.getBrain() instanceof BrainMemoryTrackerAccess tracker)) {
 			return original.call(body);
 		}
-		final Brain<?> brain = body.getBrain();
-		if (!(brain instanceof BrainMemoryTrackerAccess tracker)) {
-			return original.call(body);
-		}
-		final boolean fast = mask.matches(
-				tracker.lithiumoxide$getPresentLo(),
-				tracker.lithiumoxide$getPresentHi(),
-				tracker.lithiumoxide$getRegisteredLo(),
-				tracker.lithiumoxide$getRegisteredHi()
-		);
+		final boolean fast = lithiumoxide$matches(mask, tracker);
 		if (LITHIUMOXIDE$VERIFY_REQUIREMENTS) {
 			final boolean vanilla = original.call(body);
 			if (fast != vanilla) {
@@ -134,12 +118,10 @@ public abstract class GateBehaviorEntryConditionMixin<E extends LivingEntity>
 	}
 
 	@Unique
-	private MemoryRequirementMask lithiumoxide$requirementMask() {
-		if (!this.lithiumoxide$maskBuilt) {
-			this.lithiumoxide$maskBuilt = true;
-			this.lithiumoxide$mask = MemoryRequirementMask.build(this.entryCondition);
-		}
-		return this.lithiumoxide$mask;
+	private static boolean lithiumoxide$matches(MemoryRequirementMask mask, BrainMemoryTrackerAccess tracker) {
+		return mask.matches(
+				tracker.lithiumoxide$getPresentLo(), tracker.lithiumoxide$getPresentHi(),
+				tracker.lithiumoxide$getRegisteredLo(), tracker.lithiumoxide$getRegisteredHi());
 	}
 
 	@Inject(
@@ -157,66 +139,39 @@ public abstract class GateBehaviorEntryConditionMixin<E extends LivingEntity>
 			cir.setReturnValue(false);
 			return;
 		}
-		cir.setReturnValue(this.lithiumoxide$startBody(level, body, timestamp));
-	}
-
-	@Unique
-	@SuppressWarnings("unchecked")
-	private boolean lithiumoxide$startBody(ServerLevel level, E body, long timestamp) {
 		this.status = Behavior.Status.RUNNING;
 		if (this.orderPolicy == GateBehavior.OrderPolicy.SHUFFLED) {
 			((ShufflingListFastAccess) this.behaviors).lithiumoxide$shuffleDirect();
 		}
 
-		this.lithiumoxide$runningSingle = null;
-		if (this.lithiumoxide$runningExtra != null) {
-			this.lithiumoxide$runningExtra.clear();
-		}
-		this.lithiumoxide$fallbackScan = false;
-
-		final List<ShufflingList.WeightedEntry<BehaviorControl<? super E>>> entries = this.behaviors.entries;
-		final int n = entries.size();
-		if (n == 0) {
-			return true;
-		}
-
+		this.lithiumoxide$resetRunning();
+		final var entries = this.behaviors.entries;
 		final boolean runOne = this.runningPolicy == GateBehavior.RunningPolicy.RUN_ONE;
 		final BrainMemoryTrackerAccess tracker = (BrainMemoryTrackerAccess) body.getBrain();
-		long presLo = tracker.lithiumoxide$getPresentLo();
-		long presHi = tracker.lithiumoxide$getPresentHi();
-		long regLo = tracker.lithiumoxide$getRegisteredLo();
-		long regHi = tracker.lithiumoxide$getRegisteredHi();
-
-		for (int i = 0; i < n; i++) {
-			final ShufflingList.WeightedEntry<BehaviorControl<? super E>> entry = entries.get(i);
-			final MemoryRequirementMask mask =
-					((ShufflingListEntryMaskAccess) entry).lithiumoxide$requirements();
-			if (mask != null && !mask.matches(presLo, presHi, regLo, regHi)) {
+		for (int i = 0, n = entries.size(); i < n; i++) {
+			final var entry = entries.get(i);
+			final var mask = ((ShufflingListEntryMaskAccess) entry).lithiumoxide$requirements();
+			// A previous tryStart can change memories even when it returns false.
+			if (mask != null && !lithiumoxide$matches(mask, tracker)) {
 				continue;
 			}
-			final BehaviorControl<? super E> sub = entry.getData();
+			final var sub = entry.getData();
 			if (sub.getStatus() != Behavior.Status.STOPPED) {
 				this.lithiumoxide$fallbackScan = true;
 				continue;
 			}
 
-			if (sub.tryStart(level, body, timestamp)) {
-				if (this.status == Behavior.Status.RUNNING && sub.getStatus() == Behavior.Status.RUNNING) {
-					lithiumoxide$recordRunning(
-							sub,
-							sub instanceof GateBehavior<?> ? BrainTaskCompiler.KIND_GATE : BrainTaskCompiler.KIND_OTHER
-					);
-				}
-				if (runOne) {
-					break;
-				}
+			if (!sub.tryStart(level, body, timestamp)) {
+				continue;
 			}
-			presLo = tracker.lithiumoxide$getPresentLo();
-			presHi = tracker.lithiumoxide$getPresentHi();
-			regLo = tracker.lithiumoxide$getRegisteredLo();
-			regHi = tracker.lithiumoxide$getRegisteredHi();
+			if (this.status == Behavior.Status.RUNNING && sub.getStatus() == Behavior.Status.RUNNING) {
+				this.lithiumoxide$recordRunning(sub);
+			}
+			if (runOne) {
+				break;
+			}
 		}
-		return true;
+		cir.setReturnValue(true);
 	}
 
 	@Inject(
@@ -241,65 +196,54 @@ public abstract class GateBehaviorEntryConditionMixin<E extends LivingEntity>
 			return;
 		}
 
-		final BehaviorControl<? super E> single = this.lithiumoxide$runningSingle;
+		final var single = this.lithiumoxide$runningSingle;
 		if (single == null) {
 			this.lithiumoxide$doStopFast(level, body, timestamp);
 			return;
 		}
-
-		final ArrayList<BehaviorControl<? super E>> extra = this.lithiumoxide$runningExtra;
-		if (extra == null || extra.isEmpty()) {
-			final byte singleKind = this.lithiumoxide$runningSingleKind;
-			final boolean stillRunning = lithiumoxide$tickConcrete(single, singleKind, level, body, timestamp);
-			if (this.status != Behavior.Status.RUNNING) {
-				return;
-			}
-			if (!stillRunning) {
-				this.lithiumoxide$runningSingle = null;
-				this.lithiumoxide$doStopFast(level, body, timestamp);
-			}
-			return;
-		}
-
-		// Multi-running TRY_ALL path in exact start order: [single, extra[0..m-1]]
-		final boolean singleAlive = lithiumoxide$tickConcrete(single, this.lithiumoxide$runningSingleKind, level, body, timestamp);
+		final boolean alive = lithiumoxide$tickChild(single, level, body, timestamp);
 		if (this.status != Behavior.Status.RUNNING) {
 			return;
 		}
+		if (!alive) {
+			this.lithiumoxide$runningSingle = null;
+		}
 
-		final byte[] extraKinds = this.lithiumoxide$runningExtraKinds;
-		int writeIdx = 0;
-		final int m = extra.size();
-		for (int i = 0; i < m; i++) {
-			final BehaviorControl<? super E> task = extra.get(i);
-			final byte kind = extraKinds[i];
-			final boolean alive = lithiumoxide$tickConcrete(task, kind, level, body, timestamp);
+		final var extra = this.lithiumoxide$runningExtra;
+		if (extra != null && !extra.isEmpty()) {
+			this.lithiumoxide$tickExtra(extra, level, body, timestamp);
+		}
+		if (this.status == Behavior.Status.RUNNING && this.lithiumoxide$runningSingle == null) {
+			this.lithiumoxide$doStopFast(level, body, timestamp);
+		}
+	}
+
+	// Promote the first survivor and compact the rest in start order.
+	@Unique
+	private void lithiumoxide$tickExtra(
+			ArrayList<BehaviorControl<? super E>> extra, ServerLevel level, E body, long timestamp
+	) {
+		int kept = 0;
+		for (int i = 0, n = extra.size(); i < n; i++) {
+			final var task = extra.get(i);
+			final boolean running = lithiumoxide$tickChild(task, level, body, timestamp);
 			if (this.status != Behavior.Status.RUNNING) {
 				return;
 			}
-			if (alive) {
-				if (writeIdx != i) {
-					extra.set(writeIdx, task);
-					extraKinds[writeIdx] = kind;
-				}
-				writeIdx++;
+			if (!running) {
+				continue;
 			}
-		}
-		for (int i = m - 1; i >= writeIdx; i--) {
-			extra.remove(i);
-		}
-
-		if (!singleAlive) {
-			if (writeIdx == 0) {
-				this.lithiumoxide$runningSingle = null;
-				this.lithiumoxide$doStopFast(level, body, timestamp);
+			if (this.lithiumoxide$runningSingle == null) {
+				this.lithiumoxide$runningSingle = task;
 			} else {
-				this.lithiumoxide$runningSingle = extra.remove(0);
-				this.lithiumoxide$runningSingleKind = extraKinds[0];
-				if (writeIdx > 1) {
-					System.arraycopy(extraKinds, 1, extraKinds, 0, writeIdx - 1);
+				if (kept != i) {
+					extra.set(kept, task);
 				}
+				kept++;
 			}
+		}
+		while (extra.size() > kept) {
+			extra.removeLast();
 		}
 	}
 
@@ -322,35 +266,24 @@ public abstract class GateBehaviorEntryConditionMixin<E extends LivingEntity>
 	public void lithiumoxide$doStopFast(ServerLevel level, E body, long timestamp) {
 		this.status = Behavior.Status.STOPPED;
 		if (this.lithiumoxide$fallbackScan) {
-			this.lithiumoxide$fallbackScan = false;
-			this.lithiumoxide$runningSingle = null;
-			if (this.lithiumoxide$runningExtra != null) {
-				this.lithiumoxide$runningExtra.clear();
-			}
-			final List<ShufflingList.WeightedEntry<BehaviorControl<? super E>>> entries = this.behaviors.entries;
+			this.lithiumoxide$resetRunning();
+			final var entries = this.behaviors.entries;
 			for (int i = 0, n = entries.size(); i < n; i++) {
-				final BehaviorControl<? super E> task = entries.get(i).getData();
+				final var task = entries.get(i).getData();
 				if (task.getStatus() == Behavior.Status.RUNNING) {
 					task.doStop(level, body, timestamp);
 				}
 			}
 		} else {
-			final BehaviorControl<? super E> single = this.lithiumoxide$runningSingle;
-			final byte singleKind = this.lithiumoxide$runningSingleKind;
+			final var single = this.lithiumoxide$runningSingle;
 			this.lithiumoxide$runningSingle = null;
-			if (single != null && single.getStatus() == Behavior.Status.RUNNING) {
-				lithiumoxide$stopConcrete(single, singleKind, level, body, timestamp);
+			if (single != null) {
+				lithiumoxide$stopChild(single, level, body, timestamp);
 			}
-			final ArrayList<BehaviorControl<? super E>> extra = this.lithiumoxide$runningExtra;
-			if (extra != null && !extra.isEmpty()) {
-				final byte[] extraKinds = this.lithiumoxide$runningExtraKinds;
-				final int m = extra.size();
-				for (int i = 0; i < m; i++) {
-					final BehaviorControl<? super E> task = extra.get(i);
-					final byte kind = extraKinds[i];
-					if (task.getStatus() == Behavior.Status.RUNNING) {
-						lithiumoxide$stopConcrete(task, kind, level, body, timestamp);
-					}
+			final var extra = this.lithiumoxide$runningExtra;
+			if (extra != null) {
+				for (int i = 0, n = extra.size(); i < n; i++) {
+					lithiumoxide$stopChild(extra.get(i), level, body, timestamp);
 				}
 				extra.clear();
 			}
@@ -363,8 +296,8 @@ public abstract class GateBehaviorEntryConditionMixin<E extends LivingEntity>
 				erased = this.exitErasedMemories.toArray(new MemoryModuleType<?>[0]);
 				this.lithiumoxide$exitErasedArray = erased;
 			}
-			for (int i = 0; i < erased.length; i++) {
-				brain.eraseMemory(erased[i]);
+			for (var memory : erased) {
+				brain.eraseMemory(memory);
 			}
 		}
 	}
@@ -372,17 +305,15 @@ public abstract class GateBehaviorEntryConditionMixin<E extends LivingEntity>
 	@Unique
 	private void lithiumoxide$tickOrStopFallback(ServerLevel level, E body, long timestamp) {
 		boolean anyRunning = false;
-		final List<ShufflingList.WeightedEntry<BehaviorControl<? super E>>> entries = this.behaviors.entries;
+		final var entries = this.behaviors.entries;
 		for (int i = 0, n = entries.size(); i < n; i++) {
-			final BehaviorControl<? super E> task = entries.get(i).getData();
+			final var task = entries.get(i).getData();
 			if (task.getStatus() == Behavior.Status.RUNNING) {
 				task.tickOrStop(level, body, timestamp);
 				if (this.status != Behavior.Status.RUNNING) {
 					return;
 				}
-				if (task.getStatus() == Behavior.Status.RUNNING) {
-					anyRunning = true;
-				}
+				anyRunning |= task.getStatus() == Behavior.Status.RUNNING;
 			}
 		}
 		if (!anyRunning) {
@@ -391,54 +322,48 @@ public abstract class GateBehaviorEntryConditionMixin<E extends LivingEntity>
 	}
 
 	@Unique
-	private void lithiumoxide$recordRunning(BehaviorControl<? super E> sub, byte subKind) {
+	private void lithiumoxide$resetRunning() {
+		this.lithiumoxide$fallbackScan = false;
+		this.lithiumoxide$runningSingle = null;
+		if (this.lithiumoxide$runningExtra != null) {
+			this.lithiumoxide$runningExtra.clear();
+		}
+	}
+
+	@Unique
+	private void lithiumoxide$recordRunning(BehaviorControl<? super E> task) {
 		if (this.lithiumoxide$runningSingle == null) {
-			this.lithiumoxide$runningSingle = sub;
-			this.lithiumoxide$runningSingleKind = subKind;
+			this.lithiumoxide$runningSingle = task;
 			return;
 		}
-		ArrayList<BehaviorControl<? super E>> extra = this.lithiumoxide$runningExtra;
-		if (extra == null) {
-			extra = new ArrayList<>(4);
-			this.lithiumoxide$runningExtra = extra;
-			this.lithiumoxide$runningExtraKinds = new byte[4];
+		if (this.lithiumoxide$runningExtra == null) {
+			this.lithiumoxide$runningExtra = new ArrayList<>(4);
 		}
-		final int idx = extra.size();
-		if (idx == this.lithiumoxide$runningExtraKinds.length) {
-			this.lithiumoxide$runningExtraKinds = Arrays.copyOf(this.lithiumoxide$runningExtraKinds, idx * 2);
-		}
-		extra.add(sub);
-		this.lithiumoxide$runningExtraKinds[idx] = subKind;
+		this.lithiumoxide$runningExtra.add(task);
 	}
 
 	@Unique
 	@SuppressWarnings("unchecked")
-	private static <E extends LivingEntity> boolean lithiumoxide$tickConcrete(
-			BehaviorControl<? super E> task,
-			byte kind,
-			ServerLevel level,
-			E body,
-			long timestamp
+	private static <E extends LivingEntity> boolean lithiumoxide$tickChild(
+			BehaviorControl<? super E> task, ServerLevel level, E body, long timestamp
 	) {
-		if (kind == BrainTaskCompiler.KIND_GATE) {
-			final GateBehavior<? super E> g = (GateBehavior<? super E>) task;
-			((GateBehaviorFastAccess<E>) g).lithiumoxide$tickOrStopFast(level, body, timestamp);
-			return g.getStatus() == Behavior.Status.RUNNING;
+		if (task instanceof GateBehavior<?>) {
+			((GateBehaviorFastAccess<E>) task).lithiumoxide$tickOrStopFast(level, body, timestamp);
+		} else {
+			task.tickOrStop(level, body, timestamp);
 		}
-		task.tickOrStop(level, body, timestamp);
 		return task.getStatus() == Behavior.Status.RUNNING;
 	}
 
 	@Unique
 	@SuppressWarnings("unchecked")
-	private static <E extends LivingEntity> void lithiumoxide$stopConcrete(
-			BehaviorControl<? super E> task,
-			byte kind,
-			ServerLevel level,
-			E body,
-			long timestamp
+	private static <E extends LivingEntity> void lithiumoxide$stopChild(
+			BehaviorControl<? super E> task, ServerLevel level, E body, long timestamp
 	) {
-		if (kind == BrainTaskCompiler.KIND_GATE) {
+		if (task.getStatus() != Behavior.Status.RUNNING) {
+			return;
+		}
+		if (task instanceof GateBehavior<?>) {
 			((GateBehaviorFastAccess<E>) task).lithiumoxide$doStopFast(level, body, timestamp);
 		} else {
 			task.doStop(level, body, timestamp);

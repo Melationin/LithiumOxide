@@ -11,3 +11,8 @@ accessible field net/minecraft/world/level/entity/EntitySection storage Lnet/min
 accessible field net/minecraft/util/ClassInstanceMultiMap allInstances Ljava/util/List;
 accessible field net/minecraft/world/level/chunk/Strategy globalPaletteBitsInMemory I
 accessible field net/minecraft/world/entity/ai/behavior/ShufflingList entries Ljava/util/List;
+accessible method net/minecraft/world/level/chunk/storage/SectionStorage getOrLoad (J)Ljava/util/Optional;
+accessible method net/minecraft/world/entity/ai/village/poi/PoiSection getPoiRecord (Lnet/minecraft/core/BlockPos;)Ljava/util/Optional;
+accessible method net/minecraft/world/entity/ai/village/poi/PoiRecord acquireTicket ()Z
+
+accessible field net/minecraft/world/entity/ai/sensing/VillagerHostilesSensor ACCEPTABLE_DISTANCE_FROM_HOSTILES Lcom/google/common/collect/ImmutableMap;
